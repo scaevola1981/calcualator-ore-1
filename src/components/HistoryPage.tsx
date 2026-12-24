@@ -15,11 +15,13 @@ import {
   Check,
 } from "lucide-react";
 import {
+  calculateDailyBreakdown,
   calculateEffectiveHourlyRate,
   calculateSalary,
   calculateDurationWithBreak,
+  hasSessionOverlap,
 } from "../utils/timeRounding";
-import { getLocalISODate } from '../utils/dateUtils';
+import { getLocalISODate, isWeekendOrHoliday, parseLocalISODate } from '../utils/dateUtils';
 import { MonthlyReportModal } from "./MonthlyReportModal";
 import { Shift2Modal } from "./Shift2Modal";
 import { SHIFT_PRESETS, createSessionFromPreset, ShiftPreset } from "../utils/shiftPresets";
@@ -93,6 +95,13 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   const [endHour, setEndHour] = useState("15");
   const [endMinute, setEndMinute] = useState("00");
   const [errorMessage, setErrorMessage] = useState("");
+  const [actionNotice, setActionNotice] = useState<{ text: string; type: 'success' | 'warning' } | null>(null);
+  const [pendingDeleteSession, setPendingDeleteSession] = useState<{ id: string | number; label: string } | null>(null);
+
+  const showNotice = (text: string, type: 'success' | 'warning' = 'success') => {
+    setActionNotice({ text, type });
+    setTimeout(() => setActionNotice(null), 4000);
+  };
 
   // Special Days Map
   const specialDaysMap = useMemo(() => {
@@ -107,7 +116,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   const selectedSpecialDay = selectedDateKey ? specialDaysMap.get(selectedDateKey) : null;
 
   const handleToggleSpecialDay = (type: SpecialDayType) => {
-    if (!selectedDateKey) return;
+    if (!selectedDate || !selectedDateKey) return;
     const currentList = settings.specialDays || [];
     const exists = currentList.find(sd => sd.date === selectedDateKey);
 
@@ -115,6 +124,10 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     if (exists && exists.type === type) {
       updatedList = currentList.filter(sd => sd.date !== selectedDateKey);
     } else {
+      if (isWeekendOrHoliday(selectedDate, settings.legalHolidays || [])) {
+        showNotice("CO, CM și Recuperarea se marchează doar pe zile lucrătoare (L–V, fără sărbători).", 'warning');
+        return;
+      }
       updatedList = currentList.filter(sd => sd.date !== selectedDateKey).concat({
         date: selectedDateKey,
         type,
@@ -130,7 +143,12 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   const handleApplyPreset = (preset: ShiftPreset) => {
     if (!selectedDate) return;
     const session = createSessionFromPreset(preset, selectedDate);
+    if (hasSessionOverlap(session, workSessions)) {
+      showNotice("Există deja o sesiune care se suprapune cu acest schimb!", 'warning');
+      return;
+    }
     onAddSession(session);
+    showNotice(`${preset.name} a fost adăugat în pontaj.`, 'success');
   };
 
   // Reset selected date if it falls out of filter (optional, but good UX)
@@ -201,42 +219,25 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     );
 
     map.forEach((summary, key) => {
-      // Sum session durations with automatic 30-minute break deducted from each session
-      const totalHours = summary.sessions.reduce(
-        (acc, s) =>
-          acc + calculateDurationWithBreak(new Date(s.startTime), new Date(s.endTime)),
-        0
+      const localDate = parseLocalISODate(summary.date);
+      const breakdown = calculateDailyBreakdown(
+        summary.sessions,
+        localDate,
+        settings.normalHoursLimit,
+        settings.hasNoLimit,
+        settings.legalHolidays || []
       );
 
-      summary.totalHours = totalHours;
+      summary.normalHours = breakdown.normalHours;
+      summary.overtimeHours = breakdown.overtimeHours;
+      summary.totalHours = breakdown.totalHours;
 
-      const dayOfWeek = new Date(summary.date).getDay();
-      const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-      // Check for holiday
-      const dateKey = summary.date.split('T')[0];
-      const isHoliday = settings.legalHolidays?.includes(dateKey);
-
-      if (isWeekend || isHoliday) {
-        // Toate orele din zi de weekend sau sărbătoare legală sunt ore suplimentare (minus 0.5h pauză)
-        summary.normalHours = 0;
-        summary.overtimeHours = totalHours > 0.5 ? totalHours - 0.5 : totalHours;
-        summary.totalHours = summary.overtimeHours;
+      if (breakdown.isWeekend || breakdown.isHoliday) {
         const salaryCalc = calculateSalary(0, summary.overtimeHours, effectiveRate, settings.overtimeMultiplier ?? 1);
         summary.dailyPay = salaryCalc.totalPay;
       } else if (settings.hasNoLimit) {
-        summary.normalHours = totalHours;
-        summary.overtimeHours = 0;
-        summary.totalHours = totalHours;
-        summary.dailyPay = totalHours * effectiveRate;
+        summary.dailyPay = summary.totalHours * effectiveRate;
       } else {
-        summary.normalHours = Math.min(totalHours, settings.normalHoursLimit);
-        const rawOvertime = Math.max(0, totalHours - settings.normalHoursLimit);
-        // Scădere jumătate de oră (30 min) exclusiv din orele suplimentare
-        // Ex: 8h normale + 2h suplimentare => 8h normale și 1.5h suplimentare
-        summary.overtimeHours = rawOvertime > 0 ? Math.max(0, rawOvertime - 0.5) : 0;
-        summary.totalHours = summary.normalHours + summary.overtimeHours;
-
-        // Calculate with overtime consideration
         const salaryCalc = calculateSalary(
           summary.normalHours,
           summary.overtimeHours,
@@ -335,14 +336,21 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   const handleOpenEditModal = (session: WorkSession & { originalIndex: number }) => {
     const sStart = new Date(session.startTime);
     const sEnd = new Date(session.endTime);
+    const roundTo5Min = (d: Date) => {
+      const totalMin = Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5;
+      return {
+        hour: String(Math.floor(totalMin / 60) % 24).padStart(2, "0"),
+        minute: String(totalMin % 60).padStart(2, "0"),
+      };
+    };
+    const rStart = roundTo5Min(sStart);
+    const rEnd = roundTo5Min(sEnd);
     setSelectedDate(sStart);
     setEditingSessionId(session.id || session.originalIndex);
-    setStartHour(String(sStart.getHours()).padStart(2, "0"));
-    const roundedStartM = Math.round(sStart.getMinutes() / 5) * 5 % 60;
-    setStartMinute(String(roundedStartM).padStart(2, "0"));
-    setEndHour(String(sEnd.getHours()).padStart(2, "0"));
-    const roundedEndM = Math.round(sEnd.getMinutes() / 5) * 5 % 60;
-    setEndMinute(String(roundedEndM).padStart(2, "0"));
+    setStartHour(rStart.hour);
+    setStartMinute(rStart.minute);
+    setEndHour(rEnd.hour);
+    setEndMinute(rEnd.minute);
     setErrorMessage("");
     setShowAddModal(true);
   };
@@ -377,24 +385,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     }
 
     // Validare anti-suprapunere (ignoring currently edited session)
-    const hasOverlap = workSessions.some((existing, idx) => {
-      const isCurrent = editingSessionId !== null && (
-        (existing.id && existing.id === editingSessionId) ||
-        idx === editingSessionId ||
-        String(existing.id) === String(editingSessionId) ||
-        String(idx) === String(editingSessionId)
-      );
-      if (isCurrent) {
-        return false;
-      }
-      const exStart = new Date(existing.startTime).getTime();
-      const exEnd = new Date(existing.endTime).getTime();
-      const newStart = finalStart.getTime();
-      const newEnd = finalEnd.getTime();
-      return newStart < exEnd && newEnd > exStart;
-    });
-
-    if (hasOverlap) {
+    if (hasSessionOverlap({ startTime: finalStart, endTime: finalEnd }, workSessions, editingSessionId)) {
       setErrorMessage("Sesiunea se suprapune cu o altă sesiune de lucru deja înregistrată!");
       return;
     }
@@ -626,6 +617,17 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           </div>
 
           <div className="pt-4 space-y-4">
+            {actionNotice && (
+              <div className={`p-3 rounded-2xl text-xs font-bold flex items-center gap-2 ${
+                actionNotice.type === 'warning'
+                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700'
+                  : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700'
+              }`}>
+                <span>{actionNotice.type === 'warning' ? '⚠️' : '✅'}</span>
+                <span>{actionNotice.text}</span>
+              </div>
+            )}
+
             {/* 1. SECȚIUNE MARCARE ZI SPECIALĂ: CO, CM, REC */}
             {/* 1. SECȚIUNE MARCARE ZI SPECIALĂ: CO, CM, REC */}
             <div className="nm-card-sm p-4 space-y-2.5">
@@ -835,7 +837,10 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                             </button>
                             <button
                               onClick={() => {
-                                onDeleteSession(session.id || session.originalIndex);
+                                setPendingDeleteSession({
+                                  id: session.id || session.originalIndex,
+                                  label: `${formatTime(sStart)} - ${formatTime(sEnd)}`,
+                                });
                               }}
                               className="nm-btn-round !w-9 !h-9 text-red-500"
                               title="Șterge sesiunea"
@@ -868,7 +873,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
       {/* Manual Entry / Edit Modal */}
       {
         showAddModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-safe-inset overflow-y-auto">
+          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 modal-safe-inset overflow-y-auto">
             <div
               className="absolute inset-0 bg-black/60 backdrop-blur-md"
               onClick={() => {
@@ -1067,13 +1072,50 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
         settings={settings}
       />
 
+      {/* Confirmare ștergere sesiune */}
+      {pendingDeleteSession && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm modal-safe-inset">
+          <div className="nm-card p-6 w-full max-w-sm space-y-4 text-center">
+            <h3 className="text-lg font-black text-[var(--nm-text)]">Ștergi sesiunea?</h3>
+            <p className="text-sm text-[var(--nm-text-muted)] font-mono font-bold">
+              {pendingDeleteSession.label}
+            </p>
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button
+                onClick={() => setPendingDeleteSession(null)}
+                className="nm-btn py-3 rounded-xl font-bold text-[var(--nm-text)]"
+              >
+                Anulează
+              </button>
+              <button
+                onClick={() => {
+                  onDeleteSession(pendingDeleteSession.id);
+                  setPendingDeleteSession(null);
+                  showNotice("Sesiunea a fost ștearsă.", 'success');
+                }}
+                className="nm-power-btn-stop py-3 rounded-xl font-black text-white"
+              >
+                Șterge
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 6. MODAL SPECIAL SCHIMBUL 2 PENTRU ZIUA SELECTATĂ */}
       <Shift2Modal
         isOpen={showShift2Modal}
         onClose={() => setShowShift2Modal(false)}
         targetDate={selectedDate || new Date()}
+        legalHolidays={settings.legalHolidays}
+        normalHoursLimit={settings.normalHoursLimit}
         onSaveSession={(newSession) => {
+          if (hasSessionOverlap(newSession, workSessions)) {
+            showNotice("Există deja o sesiune care se suprapune cu Schimbul 2!", 'warning');
+            return;
+          }
           onAddSession(newSession);
+          showNotice("Schimbul 2 a fost adăugat în pontaj.", 'success');
         }}
         isToday={areDatesEqual(selectedDate, new Date())}
       />

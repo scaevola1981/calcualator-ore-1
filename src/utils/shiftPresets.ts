@@ -56,12 +56,12 @@ export interface Shift2ExitOption {
 }
 
 export const SHIFT_2_COMMON_EXITS: Shift2ExitOption[] = [
-  { label: '01:00', endHour: 1, endMinute: 0, description: '8.5h brut (8h normă + 3h noapte)' },
-  { label: '01:30', endHour: 1, endMinute: 30, description: '9.0h brut (8h normă + 0.5h supl. + 3.5h noapte)' },
-  { label: '02:00', endHour: 2, endMinute: 0, description: '9.5h brut (8h normă + 1.0h supl. + 4h noapte)' },
-  { label: '02:30', endHour: 2, endMinute: 30, description: '10.0h brut (8h normă + 1.5h supl. + 4.5h noapte)' },
-  { label: '03:00', endHour: 3, endMinute: 0, description: '10.5h brut (8h normă + 2.0h supl. + 5h noapte)' },
-  { label: '03:30', endHour: 3, endMinute: 30, description: '11.0h brut (8h normă + 2.5h supl. + 5.5h noapte)' },
+  { label: '01:00', endHour: 1, endMinute: 0, description: '8.5h brut (8h normă + 2.5h noapte)' },
+  { label: '01:30', endHour: 1, endMinute: 30, description: '9.0h brut (8h normă + 0.5h supl. + 3h noapte)' },
+  { label: '02:00', endHour: 2, endMinute: 0, description: '9.5h brut (8h normă + 1.0h supl. + 3.5h noapte)' },
+  { label: '02:30', endHour: 2, endMinute: 30, description: '10.0h brut (8h normă + 1.5h supl. + 4h noapte)' },
+  { label: '03:00', endHour: 3, endMinute: 0, description: '10.5h brut (8h normă + 2.0h supl. + 4.5h noapte)' },
+  { label: '03:30', endHour: 3, endMinute: 30, description: '11.0h brut (8h normă + 2.5h supl. + 5h noapte)' },
 ];
 
 /**

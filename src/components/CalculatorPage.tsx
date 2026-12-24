@@ -15,9 +15,15 @@ import {
   RefreshCw
 } from 'lucide-react';
 import type { AppSettings, WorkSession } from '../types';
-import { getLocalISODate } from '../utils/dateUtils';
-import { calculateDurationWithBreak, calculateNightHours } from '../utils/timeRounding';
-import { calculatePayroll, PayrollInputs, PayrollBreakdown } from '../utils/payrollCalculator';
+import { getWorkingDaysInMonth } from '../utils/dateUtils';
+import { calculateMonthlyStats } from '../utils/timeRounding';
+import {
+  calculatePayroll,
+  payslipHoursToRealOvertime,
+  realOvertimeToPayslipHours,
+  PayrollInputs,
+  PayrollBreakdown
+} from '../utils/payrollCalculator';
 import { parsePayslipText } from '../utils/payslipParser';
 
 interface CalculatorPageProps {
@@ -26,26 +32,6 @@ interface CalculatorPageProps {
   workSessions?: WorkSession[];
   referenceDate?: Date;
 }
-
-// Zile lucrătoare L-V excluzând sărbătorile legale
-const getWorkingDaysInMonth = (year: number, month: number, holidays: string[] = []): number => {
-  if (year < 2000 || year > 2100 || month < 0 || month > 11) return 21;
-
-  let count = 0;
-  for (let day = 1; day <= 31; day++) {
-    const date = new Date(year, month, day);
-    if (date.getMonth() !== month) break;
-
-    const dayOfWeek = date.getDay();
-    const dateString = getLocalISODate(date);
-    const isHoliday = holidays.includes(dateString);
-
-    if (dayOfWeek !== 0 && dayOfWeek !== 6 && !isHoliday) {
-      count++;
-    }
-  }
-  return count > 0 ? count : 21;
-};
 
 export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   settings,
@@ -74,104 +60,75 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     return getWorkingDaysInMonth(currentYear, currentMonth, settings.legalHolidays);
   }, [currentYear, currentMonth, settings.legalHolidays]);
 
-  // Calcul exact din sesiunile reale ale lunii selectate
+  // Calcul exact din sesiunile reale ale lunii selectate (sursă unică de adevăr)
   const recordedStats = useMemo(() => {
-    const startOfMonth = new Date(currentYear, currentMonth, 1);
-    const endOfMonth = new Date(currentYear, currentMonth + 1, 0, 23, 59, 59, 999);
-
-    let normalH = 0;
-    let overtimeH = 0;
-    let nightH = 0;
-    const ticketDays = new Set<string>();
-
-    const dailyMap: { [dateStr: string]: { duration: number; isWeekendOrHoliday: boolean } } = {};
-
-    workSessions.forEach(session => {
-      const sStart = new Date(session.startTime);
-      const sEnd = new Date(session.endTime);
-      if (sStart >= startOfMonth && sStart <= endOfMonth) {
-        const dStr = getLocalISODate(sStart);
-        const dayOfWeek = sStart.getDay();
-        const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-        const isHoliday = (settings.legalHolidays || []).includes(dStr);
-
-        const duration = calculateDurationWithBreak(sStart, sEnd);
-        nightH += calculateNightHours(sStart, sEnd);
-
-        if (!dailyMap[dStr]) {
-          dailyMap[dStr] = { duration: 0, isWeekendOrHoliday: isWeekend || isHoliday };
-        }
-        dailyMap[dStr].duration += duration;
-      }
-    });
-
-    Object.entries(dailyMap).forEach(([dStr, { duration, isWeekendOrHoliday }]) => {
-      if (isWeekendOrHoliday) {
-        overtimeH += duration > 0.5 ? duration - 0.5 : duration;
-      } else {
-        if (duration > 0) ticketDays.add(dStr);
-        const limit = settings.normalHoursLimit || 8;
-        const norm = Math.min(duration, limit);
-        const rawOvt = Math.max(0, duration - limit);
-        const ovt = rawOvt > 0 ? Math.max(0, rawOvt - 0.5) : 0;
-        normalH += norm;
-        overtimeH += ovt;
-      }
-    });
-
+    const stats = calculateMonthlyStats(workSessions, currentYear, currentMonth, settings);
     return {
-      normalHours: Number(normalH.toFixed(1)),
-      overtimeHours: Number(overtimeH.toFixed(1)),
-      nightHours: Number(nightH.toFixed(1)),
-      ticketDaysCount: ticketDays.size,
+      normalHours: Number(stats.normalHours.toFixed(1)),
+      overtimeHours: Number(stats.overtimeHours.toFixed(1)),
+      nightHours: Number(stats.nightHours.toFixed(1)),
+      ticketDaysCount: stats.ticketDaysCount,
+      coDays: stats.coDays,
     };
-  }, [workSessions, currentYear, currentMonth, settings.legalHolidays, settings.normalHoursLimit]);
+  }, [workSessions, currentYear, currentMonth, settings]);
 
-  // STARE PENTRU SIMULATOR
-  const [simInputs, setSimInputs] = useState<PayrollInputs>({
-    grossBaseSalary: settings.grossSalary || 7180,
-    workingDaysInMonth: standardWorkingDays,
-    normalHours: recordedStats.normalHours > 0 ? recordedStats.normalHours : (standardWorkingDays * 8),
-    nightHours: recordedStats.nightHours,
-    overtimeHours: recordedStats.overtimeHours,
-    vacationDays: 0,
-    weekendBonusPercent: 1, // 1% spor weekend
-    primaOS: 0,
-    mealTicketsCount: recordedStats.ticketDaysCount > 0 ? recordedStats.ticketDaysCount : standardWorkingDays,
-    mealTicketValue: settings.mealTicketValue || 22,
-    advancePayment: settings.standardAdvance || 1500,
+  // STARE PENTRU SIMULATOR (overtimeHours = ore suplimentare REALE lucrate)
+  const [simInputs, setSimInputs] = useState<PayrollInputs>(() => {
+    const expectedNorm = Math.max(0, (standardWorkingDays - recordedStats.coDays) * 8);
+    const expectedTickets = Math.max(0, standardWorkingDays - recordedStats.coDays);
+    return {
+      grossBaseSalary: settings.grossSalary || 7180,
+      workingDaysInMonth: standardWorkingDays,
+      normalHours: recordedStats.normalHours > 0 ? recordedStats.normalHours : expectedNorm,
+      nightHours: recordedStats.nightHours,
+      overtimeHours: recordedStats.overtimeHours,
+      vacationDays: recordedStats.coDays,
+      weekendBonusPercent: 1, // 1% spor weekend
+      primaOS: 0,
+      mealTicketsCount: recordedStats.ticketDaysCount > 0 ? recordedStats.ticketDaysCount : expectedTickets,
+      mealTicketValue: settings.mealTicketValue ?? 22,
+      advancePayment: settings.standardAdvance ?? 1500,
+    };
   });
 
   // Re-sincronizează la schimbarea lunii sau a setărilor
   useEffect(() => {
-    const monthCODays = (settings.specialDays || []).filter(sd => {
-      const [y, m] = sd.date.split('-').map(Number);
-      return y === currentYear && m === (currentMonth + 1) && sd.type === 'CO';
-    }).length;
+    const expectedNorm = Math.max(0, (standardWorkingDays - recordedStats.coDays) * 8);
+    const expectedTickets = Math.max(0, standardWorkingDays - recordedStats.coDays);
 
     setSimInputs(prev => ({
       ...prev,
       grossBaseSalary: settings.grossSalary || 7180,
       workingDaysInMonth: standardWorkingDays,
-      normalHours: recordedStats.normalHours > 0 ? recordedStats.normalHours : (standardWorkingDays * 8),
+      normalHours: recordedStats.normalHours > 0 ? recordedStats.normalHours : expectedNorm,
       nightHours: recordedStats.nightHours,
       overtimeHours: recordedStats.overtimeHours,
-      vacationDays: monthCODays,
-      mealTicketsCount: recordedStats.ticketDaysCount > 0 ? recordedStats.ticketDaysCount : Math.max(0, standardWorkingDays - monthCODays),
-      mealTicketValue: settings.mealTicketValue || 22,
-      advancePayment: settings.standardAdvance || 1500,
+      vacationDays: recordedStats.coDays,
+      mealTicketsCount: recordedStats.ticketDaysCount > 0 ? recordedStats.ticketDaysCount : expectedTickets,
+      mealTicketValue: settings.mealTicketValue ?? 22,
+      advancePayment: settings.standardAdvance ?? 1500,
     }));
-  }, [recordedStats, standardWorkingDays, settings.grossSalary, settings.mealTicketValue, settings.standardAdvance, settings.specialDays, currentYear, currentMonth]);
+  }, [recordedStats, standardWorkingDays, settings.grossSalary, settings.mealTicketValue, settings.standardAdvance]);
 
-  // Calcul rezultat Simulator
+  // Conversia fabricii: 1h pe fluturaș (la 200%) = 2h suplimentare reale lucrate
+  const simPayslipOvertimeHours = useMemo(
+    () => realOvertimeToPayslipHours(simInputs.overtimeHours),
+    [simInputs.overtimeHours]
+  );
+
+  // Calcul rezultat Simulator (folosește echivalentul la 200% pentru ore suplimentare)
   const simResult: PayrollBreakdown = useMemo(() => {
-    return calculatePayroll(simInputs);
-  }, [simInputs]);
+    return calculatePayroll({
+      ...simInputs,
+      overtimeHours: simPayslipOvertimeHours,
+    });
+  }, [simInputs, simPayslipOvertimeHours]);
 
   // STARE PENTRU MODUL AUDIT FLUTURAȘ (Se populează din OCR sau introducere manuală)
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [isOcrProcessing, setIsOcrProcessing] = useState(false);
   const [ocrProgress, setOcrProgress] = useState<number>(0);
+  const [ocrError, setOcrError] = useState<string | null>(null);
   const [fluturasInputs, setFluturasInputs] = useState({
     normalHours: 0,
     nightHours: 0,
@@ -184,13 +141,26 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     restDePlata: 0,
   });
 
+  // Curăță object URL-ul anterior la înlocuire sau demontare (evită memory leak)
+  useEffect(() => {
+    return () => {
+      if (uploadedImage) {
+        URL.revokeObjectURL(uploadedImage);
+      }
+    };
+  }, [uploadedImage]);
+
   // Încărcare foto fluturaș & OCR
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     const imageUrl = URL.createObjectURL(file);
-    setUploadedImage(imageUrl);
+    setUploadedImage(prev => {
+      if (prev) URL.revokeObjectURL(prev);
+      return imageUrl;
+    });
+    setOcrError(null);
     setIsOcrProcessing(true);
     setOcrProgress(10);
 
@@ -219,6 +189,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
       }));
     } catch (err) {
       console.warn('Eroare OCR fluturaș:', err);
+      setOcrError('Nu am putut citi automat poza fluturașului. Poți încerca o imagine mai clară sau introduce cifrele manual în tabel.');
     } finally {
       setIsOcrProcessing(false);
       setOcrProgress(100);
@@ -240,39 +211,36 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     const appNormal = recordedStats.normalHours > 0 ? recordedStats.normalHours : expectedNormalHours;
     const appOvertime = recordedStats.overtimeHours;
     const appNight = recordedStats.nightHours;
+    const appCO = recordedStats.coDays;
     const expectedTickets = Math.max(0, standardWorkingDays - (fluturasInputs.vacationDays || 0));
     const appTickets = recordedStats.ticketDaysCount > 0 ? recordedStats.ticketDaysCount : expectedTickets;
 
     const diffNormal = Number((fluturasInputs.normalHours - appNormal).toFixed(1));
+    const diffCO = fluturasInputs.vacationDays - appCO;
 
     // Regula Fabricii: Orele de pe fluturaș la 200% = jumătate din orele reale (1h la 200% = 2h reale)
-    // Dacă în aplicație s-au pontat ore reale (ex: 56h), iar pe fluturaș sunt 28h la 200%, ele sunt 100% egale!
-    const fluturasRealEquivalent = fluturasInputs.overtimeHours * 2;
+    const fluturasRealEquivalent = payslipHoursToRealOvertime(fluturasInputs.overtimeHours);
     let diffOvertime = 0;
     let isOvertimeMatched = false;
 
     if (appOvertime === 0) {
-      // Dacă nu există pontaj salvat pe luna aceasta, considerăm orele de pe fluturaș ca bază de verificare
       diffOvertime = 0;
       isOvertimeMatched = true;
     } else if (Math.abs(fluturasRealEquivalent - appOvertime) < 0.5) {
-      // Aplicația are ore reale (ex: 56h), fluturașul are 28h la 200% -> ECHIVALENTE
       diffOvertime = 0;
       isOvertimeMatched = true;
     } else if (Math.abs(fluturasInputs.overtimeHours - appOvertime) < 0.5) {
-      // Utilizatorul a pontat direct cota declarată (28h)
       diffOvertime = 0;
       isOvertimeMatched = true;
     } else {
-      // Discrepanță față de orele reale
       diffOvertime = Number((fluturasRealEquivalent - appOvertime).toFixed(1));
     }
 
     const diffNight = appNight > 0 ? Number((fluturasInputs.nightHours - appNight).toFixed(1)) : 0;
     const diffTickets = fluturasInputs.mealTicketsCount > 0 ? fluturasInputs.mealTicketsCount - appTickets : 0;
 
-    // Calcul valoare financiară a diferenței de ore suplimentare
-    const netHourlyOvertime = ((settings.grossSalary || 7180) / (standardWorkingDays * 8)) * 0.58;
+    // Calcul valoare financiară a diferenței de ore suplimentare (~58.5% net din brut)
+    const netHourlyOvertime = ((settings.grossSalary || 7180) / (standardWorkingDays * 8)) * 0.585;
     const lostOvertimeMoney = diffOvertime < 0 ? Math.round(Math.abs(diffOvertime) * netHourlyOvertime) : 0;
     const gainedOvertimeMoney = diffOvertime > 0 ? Math.round(diffOvertime * netHourlyOvertime) : 0;
 
@@ -287,8 +255,8 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
       weekendBonusPercent: 1,
       primaOS: fluturasInputs.primaOS,
       mealTicketsCount: fluturasInputs.mealTicketsCount > 0 ? fluturasInputs.mealTicketsCount : appTickets,
-      mealTicketValue: settings.mealTicketValue || 22,
-      advancePayment: settings.standardAdvance || 1500,
+      mealTicketValue: settings.mealTicketValue ?? 22,
+      advancePayment: settings.standardAdvance ?? 1500,
     });
 
     const diffRestPlata = fluturasInputs.restDePlata > 0 ? fluturasInputs.restDePlata - calculatedFromFluturas.restDePlata : 0;
@@ -306,8 +274,10 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
       appNormal,
       appOvertime,
       appNight,
+      appCO,
       appTickets,
       diffNormal,
+      diffCO,
       diffOvertime,
       diffNight,
       diffTickets,
@@ -438,12 +408,15 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
               </h3>
               <button
                 onClick={() => {
+                  const expectedNorm = Math.max(0, (standardWorkingDays - recordedStats.coDays) * 8);
+                  const expectedTickets = Math.max(0, standardWorkingDays - recordedStats.coDays);
                   setSimInputs(prev => ({
                     ...prev,
-                    normalHours: recordedStats.normalHours > 0 ? recordedStats.normalHours : standardWorkingDays * 8,
+                    normalHours: recordedStats.normalHours > 0 ? recordedStats.normalHours : expectedNorm,
                     nightHours: recordedStats.nightHours,
                     overtimeHours: recordedStats.overtimeHours,
-                    mealTicketsCount: recordedStats.ticketDaysCount > 0 ? recordedStats.ticketDaysCount : standardWorkingDays,
+                    vacationDays: recordedStats.coDays,
+                    mealTicketsCount: recordedStats.ticketDaysCount > 0 ? recordedStats.ticketDaysCount : expectedTickets,
                   }));
                 }}
                 className="nm-btn px-2.5 py-1 rounded-xl text-[11px] font-bold text-blue-600 dark:text-blue-400 flex items-center gap-1 active:scale-95"
@@ -475,16 +448,21 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
               />
             </div>
 
-            {/* 2. Ore Suplimentare (200%) */}
+            {/* 2. Ore Suplimentare (200% — regula fabricii 1:2) */}
             <div>
-              <div className="flex justify-between items-center mb-1.5">
+              <div className="flex justify-between items-center mb-1.5 gap-2">
                 <label className="text-xs font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
                   <Zap size={14} className="text-purple-500" />
-                  Ore Suplimentare (Plătite 200%)
+                  Ore Suplimentare (Reale → 200%)
                 </label>
-                <span className="text-sm font-black font-mono text-purple-600 dark:text-purple-400">
-                  {simInputs.overtimeHours}h
-                </span>
+                <div className="text-right">
+                  <span className="text-sm font-black font-mono text-purple-600 dark:text-purple-400">
+                    {simInputs.overtimeHours}h reale
+                  </span>
+                  <span className="block text-[10px] font-bold text-[var(--nm-text-muted)]">
+                    → {simPayslipOvertimeHours}h × 200% pe fluturaș
+                  </span>
+                </div>
               </div>
               <input
                 type="range"
@@ -689,7 +667,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
                     <span className="font-mono font-semibold">{simResult.normalIncome.toLocaleString('ro-RO')} RON</span>
                   </div>
                   <div className="flex justify-between text-[var(--nm-text)]">
-                    <span>Ore suplimentare 200% ({simInputs.overtimeHours}h):</span>
+                    <span>Ore suplimentare 200% ({simPayslipOvertimeHours}h din {simInputs.overtimeHours}h reale):</span>
                     <span className="font-mono font-semibold">{simResult.overtimeIncome.toLocaleString('ro-RO')} RON</span>
                   </div>
                   <div className="flex justify-between text-[var(--nm-text)]">
@@ -816,6 +794,12 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
                 </div>
               </div>
             )}
+            {ocrError && (
+              <div className="mt-4 p-3.5 nm-inset rounded-2xl text-xs font-bold text-rose-500 flex items-center gap-2 text-left">
+                <AlertTriangle size={16} className="shrink-0" />
+                <span>{ocrError}</span>
+              </div>
+            )}
           </div>
 
           {/* VERDICTUL DE AUDIT */}
@@ -910,7 +894,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
                   <tr>
                     <td className="py-3 font-sans font-semibold text-[var(--nm-text)]">Concediu Odihnă (CO)</td>
                     <td className="text-center font-black text-[var(--nm-text-muted)]">
-                      {fluturasInputs.vacationDays}z ({fluturasInputs.vacationDays * 8}h)
+                      {auditDiffs.appCO}z ({auditDiffs.appCO * 8}h)
                     </td>
                     <td className="text-center">
                       <input
@@ -927,8 +911,8 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
                         className="w-16 nm-inset-sm p-1.5 text-center text-xs font-bold text-[var(--nm-text)] rounded-lg"
                       />
                     </td>
-                    <td className="text-right font-black text-[var(--nm-text-muted)]">
-                      0 zile
+                    <td className={`text-right font-black ${auditDiffs.diffCO === 0 ? 'text-[var(--nm-text-muted)]' : 'text-amber-500'}`}>
+                      {auditDiffs.diffCO > 0 ? `+${auditDiffs.diffCO} zile` : `${auditDiffs.diffCO} zile`}
                     </td>
                   </tr>
 

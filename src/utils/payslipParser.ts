@@ -12,6 +12,9 @@ export interface ExtractedPayslipData {
   rawText: string;
 }
 
+const stripPercentages = (line: string): string =>
+  line.replace(/\d+(?:[.,]\d+)?\s*%/g, ' ');
+
 export function parsePayslipText(text: string): ExtractedPayslipData {
   const cleanNumber = (str: string): number | null => {
     if (!str) return null;
@@ -48,10 +51,11 @@ export function parsePayslipText(text: string): ExtractedPayslipData {
 
   for (const line of lines) {
     const lower = line.toLowerCase();
+    const cleanedLine = stripPercentages(line);
 
     // 1. Ore regie
     if (lower.includes('regie') || lower.includes('ore regie')) {
-      const match = line.match(/(?:regie[^\d]*|ore[^\d]*)(\d+[\.,]?\d*)/i);
+      const match = cleanedLine.match(/(?:regie[^\d]*|ore[^\d]*)(\d+[\.,]?\d*)/i);
       if (match && match[1]) {
         const parsed = cleanNumber(match[1]);
         if (parsed !== null && parsed > 0 && parsed < 400) normalHours = parsed;
@@ -60,10 +64,10 @@ export function parsePayslipText(text: string): ExtractedPayslipData {
 
     // 2. Ore noapte
     if (lower.includes('noapte') || lower.includes('ore noapte')) {
-      const matches = [...line.matchAll(/(\d+[\.,]?\d*)/g)];
+      const matches = [...cleanedLine.matchAll(/(\d+[\.,]?\d*)/g)];
       for (const m of matches) {
         const val = cleanNumber(m[1]);
-        if (val !== null && val > 0 && val < 200 && val !== 25) { // 25 is the percent
+        if (val !== null && val > 0 && val < 200) {
           nightHours = val;
           break;
         }
@@ -72,30 +76,31 @@ export function parsePayslipText(text: string): ExtractedPayslipData {
 
     // 3. Ore suplimentare
     if (lower.includes('suplimentar') || lower.includes('ore suplim')) {
-      const matches = [...line.matchAll(/(\d+[\.,]?\d*)/g)];
+      const matches = [...cleanedLine.matchAll(/(\d+[\.,]?\d*)/g)];
       for (const m of matches) {
         const val = cleanNumber(m[1]);
-        if (val !== null && val > 0 && val < 200 && val !== 200 && val !== 100) { // exclude 200% percent
+        if (val !== null && val > 0 && val < 250) {
           overtimeHours = val;
           break;
         }
       }
     }
 
-    // 4. Prima OS
+    // 4. Prima OS (ultima coloană numerică = RON)
     if (lower.includes('prima os') || lower.includes('prima_os') || (lower.includes('prima') && lower.includes('os'))) {
-      const matches = [...line.matchAll(/(\d+[\.,]?\d*)/g)];
-      for (const m of matches) {
-        const val = cleanNumber(m[1]);
-        if (val !== null && val >= 50 && val <= 5000 && Math.abs(val - 42.74) > 1) {
+      const matches = [...cleanedLine.matchAll(/(\d+[\.,\d]*)/g)];
+      if (matches.length > 0) {
+        const last = matches[matches.length - 1];
+        const val = cleanNumber(last[1]);
+        if (val !== null && val >= 1 && val <= 20000) {
           primaOS = val;
         }
       }
     }
 
     // 5. Concediu odihnă (CO)
-    if (lower.includes('co') && (lower.includes('zile') || lower.includes('odihn') || lower.match(/\bco\b/))) {
-      const matches = [...line.matchAll(/(\d+[\.,]?\d*)/g)];
+    if (lower.includes('co') && (lower.includes('zile') || lower.includes('odihn') || /\bco\b/.test(lower))) {
+      const matches = [...cleanedLine.matchAll(/(\d+[\.,]?\d*)/g)];
       for (const m of matches) {
         const val = cleanNumber(m[1]);
         if (val !== null && val > 0 && val <= 31) {
@@ -105,12 +110,17 @@ export function parsePayslipText(text: string): ExtractedPayslipData {
       }
     }
 
-    // 6. Tichete masă
-    if (lower.includes('tichet') && !lower.includes('(-)')) {
-      const matches = [...line.matchAll(/(\d+[\.,]?\d*)/g)];
+    // 6. Tichete masă (doar primul rând din Drepturi Salariale, fără rândul de deducere (-))
+    if (
+      mealTicketsCount === null &&
+      lower.includes('tichet') &&
+      !/\(\s*-\s*\)/.test(lower) &&
+      !lower.includes('(-)')
+    ) {
+      const matches = [...cleanedLine.matchAll(/(\d+[\.,]?\d*)/g)];
       for (const m of matches) {
         const val = cleanNumber(m[1]);
-        if (val !== null && val > 0 && val <= 31 && val !== 22) { // 22 is ticket value
+        if (val !== null && Number.isInteger(val) && val >= 1 && val <= 31) {
           mealTicketsCount = val;
           break;
         }
@@ -118,8 +128,14 @@ export function parsePayslipText(text: string): ExtractedPayslipData {
     }
 
     // 7. Venit brut
-    if (lower.includes('venit brut') || lower.includes('brut')) {
-      const matches = [...line.matchAll(/(\d+[\.,\d]*)/g)];
+    if (
+      lower.includes('venit brut') ||
+      (grossTotal === null &&
+        lower.includes('brut') &&
+        !lower.includes('incadrare') &&
+        !lower.includes('încadrare'))
+    ) {
+      const matches = [...cleanedLine.matchAll(/(\d+[\.,\d]*)/g)];
       for (const m of matches) {
         const val = cleanNumber(m[1]);
         if (val !== null && val > 3000) {
@@ -130,7 +146,7 @@ export function parsePayslipText(text: string): ExtractedPayslipData {
 
     // 8. Salariu net
     if (lower.includes('salariu net')) {
-      const matches = [...line.matchAll(/(\d+[\.,\d]*)/g)];
+      const matches = [...cleanedLine.matchAll(/(\d+[\.,\d]*)/g)];
       for (const m of matches) {
         const val = cleanNumber(m[1]);
         if (val !== null && val > 2000) {
@@ -141,7 +157,7 @@ export function parsePayslipText(text: string): ExtractedPayslipData {
 
     // 9. Rest de plată
     if (lower.includes('rest plata') || lower.includes('rest de plata')) {
-      const matches = [...line.matchAll(/(\d+[\.,\d]*)/g)];
+      const matches = [...cleanedLine.matchAll(/(\d+[\.,\d]*)/g)];
       for (const m of matches) {
         const val = cleanNumber(m[1]);
         if (val !== null && val > 1000) {
@@ -152,7 +168,7 @@ export function parsePayslipText(text: string): ExtractedPayslipData {
 
     // 10. Avans salariu
     if (lower.includes('avans')) {
-      const matches = [...line.matchAll(/(\d+[\.,\d]*)/g)];
+      const matches = [...cleanedLine.matchAll(/(\d+[\.,\d]*)/g)];
       for (const m of matches) {
         const val = cleanNumber(m[1]);
         if (val !== null && val >= 500 && val <= 5000) {

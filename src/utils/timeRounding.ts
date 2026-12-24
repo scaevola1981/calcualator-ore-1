@@ -1,3 +1,6 @@
+import type { AppSettings, WorkSession } from '../types';
+import { getLocalISODate, isWeekendOrHoliday, parseLocalISODate } from './dateUtils';
+
 /**
  * Calculează tariful orar bazat pe salariu lunar
  * Formula: Salariu lunar / (zile lucratoare × 8 ore)
@@ -204,4 +207,185 @@ export const calculateNightHours = (startTime: Date, endTime: Date): number => {
   }
 
   return totalNightMs / (1000 * 60 * 60);
+};
+
+/**
+ * Scade pauza de masă de 30 min (0.5h) din orele de noapte pentru turele lungi (>6h)
+ * care au peste 30 min în intervalul 22:00 - 06:00 (conform fluturașului Avicarvil).
+ */
+export const calculateEffectiveNightHours = (
+  rawNightHours: number,
+  totalDayHours: number
+): number => {
+  if (totalDayHours > 6 && rawNightHours > 0.5) {
+    return Math.max(0, rawNightHours - 0.5);
+  }
+  return Math.max(0, rawNightHours);
+};
+
+export interface DailyBreakdown {
+  grossDuration: number;
+  normalHours: number;
+  overtimeHours: number;
+  rawNightHours: number;
+  nightHours: number;
+  totalHours: number;
+  isWeekend: boolean;
+  isHoliday: boolean;
+  hasMealTicket: boolean;
+}
+
+export const calculateDailyBreakdown = (
+  sessions: Pick<WorkSession, 'startTime' | 'endTime'>[],
+  date: Date,
+  normalLimit: number = 8,
+  hasNoLimit: boolean = false,
+  legalHolidays: string[] = []
+): DailyBreakdown => {
+  const grossDuration = sessions.reduce(
+    (acc, s) => acc + calculateDurationWithBreak(new Date(s.startTime), new Date(s.endTime)),
+    0
+  );
+  const rawNightHours = sessions.reduce(
+    (acc, s) => acc + calculateNightHours(new Date(s.startTime), new Date(s.endTime)),
+    0
+  );
+
+  const day = date.getDay();
+  const isWeekend = day === 0 || day === 6;
+  const dateString = getLocalISODate(date);
+  const isHoliday = legalHolidays.includes(dateString);
+
+  const { normalHours, overtimeHours } = splitHoursByDay(
+    grossDuration,
+    date,
+    normalLimit,
+    hasNoLimit,
+    legalHolidays
+  );
+
+  const nightHours = calculateEffectiveNightHours(rawNightHours, grossDuration);
+  const totalHours = normalHours + overtimeHours;
+  const hasMealTicket = !isWeekend && !isHoliday && grossDuration > 0;
+
+  return {
+    grossDuration,
+    normalHours,
+    overtimeHours,
+    rawNightHours,
+    nightHours,
+    totalHours,
+    isWeekend,
+    isHoliday,
+    hasMealTicket,
+  };
+};
+
+export interface MonthlyStats {
+  normalHours: number;
+  overtimeHours: number;
+  nightHours: number;
+  daysWorked: number;
+  ticketDaysCount: number;
+  coDays: number;
+  cmDays: number;
+  recuperareDays: number;
+  invoireDays: number;
+  liberPlatitDays: number;
+}
+
+export const calculateMonthlyStats = (
+  sessions: WorkSession[],
+  year: number,
+  month: number, // 0-indexed
+  settings: Pick<AppSettings, 'normalHoursLimit' | 'hasNoLimit' | 'legalHolidays' | 'specialDays'>
+): MonthlyStats => {
+  const startOfMonth = new Date(year, month, 1, 0, 0, 0, 0);
+  const endOfMonth = new Date(year, month + 1, 0, 23, 59, 59, 999);
+  const legalHolidays = settings.legalHolidays || [];
+  const normalLimit = settings.normalHoursLimit || 8;
+  const hasNoLimit = settings.hasNoLimit ?? false;
+
+  const sessionsByDay = new Map<string, WorkSession[]>();
+  sessions.forEach((s) => {
+    const sStart = new Date(s.startTime);
+    if (sStart >= startOfMonth && sStart <= endOfMonth) {
+      const k = getLocalISODate(sStart);
+      if (!sessionsByDay.has(k)) sessionsByDay.set(k, []);
+      sessionsByDay.get(k)!.push(s);
+    }
+  });
+
+  let normalHours = 0;
+  let overtimeHours = 0;
+  let nightHours = 0;
+  let daysWorked = 0;
+  let ticketDaysCount = 0;
+
+  sessionsByDay.forEach((daySessions, dateStr) => {
+    const date = parseLocalISODate(dateStr);
+    const breakdown = calculateDailyBreakdown(daySessions, date, normalLimit, hasNoLimit, legalHolidays);
+    normalHours += breakdown.normalHours;
+    overtimeHours += breakdown.overtimeHours;
+    nightHours += breakdown.nightHours;
+    if (breakdown.grossDuration > 0) daysWorked++;
+    if (breakdown.hasMealTicket) ticketDaysCount++;
+  });
+
+  let coDays = 0;
+  let cmDays = 0;
+  let recuperareDays = 0;
+  let invoireDays = 0;
+  let liberPlatitDays = 0;
+
+  (settings.specialDays || []).forEach((sd) => {
+    const [y, m] = sd.date.split('-').map(Number);
+    if (y !== year || m !== month + 1) return;
+    if (sessionsByDay.has(sd.date)) return;
+    const d = parseLocalISODate(sd.date);
+    if (isWeekendOrHoliday(d, legalHolidays)) return;
+
+    if (sd.type === 'CO') coDays++;
+    else if (sd.type === 'CM') cmDays++;
+    else if (sd.type === 'RECUPERARE') recuperareDays++;
+    else if (sd.type === 'INVOIRE') invoireDays++;
+    else if (sd.type === 'LIBER_PLATIT') liberPlatitDays++;
+  });
+
+  return {
+    normalHours: Number(normalHours.toFixed(2)),
+    overtimeHours: Number(overtimeHours.toFixed(2)),
+    nightHours: Number(nightHours.toFixed(2)),
+    daysWorked,
+    ticketDaysCount,
+    coDays,
+    cmDays,
+    recuperareDays,
+    invoireDays,
+    liberPlatitDays,
+  };
+};
+
+export const hasSessionOverlap = (
+  candidate: { startTime: Date; endTime: Date },
+  existingSessions: WorkSession[],
+  ignoreIdentifier?: string | number | null
+): boolean => {
+  const newStart = new Date(candidate.startTime).getTime();
+  const newEnd = new Date(candidate.endTime).getTime();
+
+  return existingSessions.some((existing, idx) => {
+    const isCurrent =
+      ignoreIdentifier !== null &&
+      ignoreIdentifier !== undefined &&
+      ((existing.id && existing.id === ignoreIdentifier) ||
+        idx === ignoreIdentifier ||
+        String(existing.id) === String(ignoreIdentifier) ||
+        String(idx) === String(ignoreIdentifier));
+    if (isCurrent) return false;
+
+    const exStart = new Date(existing.startTime).getTime();
+    const exEnd = new Date(existing.endTime).getTime();
+    return newStart < exEnd && newEnd > exStart;
+  });
 };

@@ -19,11 +19,13 @@ import type { WorkSession, AppSettings } from "./types";
 import {
   splitHoursByDay,
   calculateDurationWithBreak,
+  calculateMonthlyStats,
+  hasSessionOverlap,
   roundEntryTime,
   roundExitTime
 } from "./utils/timeRounding";
 import { getLocalISODate } from './utils/dateUtils';
-import { LEGAL_HOLIDAYS } from './utils/holidays';
+import { LEGAL_HOLIDAYS, mergeLegalHolidays } from './utils/holidays';
 import { initializeNotifications, scheduleShiftAlerts, cancelShiftAlerts } from './services/notifications';
 import { SHIFT_PRESETS, createSessionFromPreset } from './utils/shiftPresets';
 import { Preferences } from '@capacitor/preferences';
@@ -72,16 +74,23 @@ const App: React.FC = () => {
   const [weekOffset, setWeekOffset] = useState(0);
   const [showStopConfirmation, setShowStopConfirmation] = useState(false);
   const [isShift2ModalOpen, setIsShift2ModalOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'warning' } | null>(null);
 
   // --- STARTUP LOGIC (P2 & P3) ---
   useEffect(() => {
     const loadData = async () => {
       try {
-        // 1. Load Settings
+        // 1. Load Settings & merge dynamic Romanian legal holidays (2025–2030)
+        let loadedSettings: AppSettings = settings;
         const { value: settingsVal } = await Preferences.get({ key: STORAGE_KEYS.SETTINGS });
         if (settingsVal) {
           const parsed = JSON.parse(settingsVal);
-          setSettings(prev => ({ ...prev, ...parsed }));
+          loadedSettings = {
+            ...settings,
+            ...parsed,
+            legalHolidays: mergeLegalHolidays(parsed.legalHolidays, 2025, 2030),
+          };
+          setSettings(loadedSettings);
 
           // Apply Theme Immediately to prevent flash
           if (parsed.theme === 'dark') {
@@ -102,8 +111,8 @@ const App: React.FC = () => {
         if (isWorkingVal) {
           const working = JSON.parse(isWorkingVal);
           setIsWorking(working);
-          if (working && loadedStart) {
-            scheduleShiftAlerts(settings.userName || 'Dorobanțu Nicolae-Florin', loadedStart);
+          if (working && loadedStart && (loadedSettings.smartAlertsEnabled ?? true)) {
+            scheduleShiftAlerts(loadedSettings.userName || 'Dorobanțu Nicolae-Florin', loadedStart);
           }
         }
 
@@ -206,14 +215,19 @@ const App: React.FC = () => {
     }
   };
 
-  // --- MOCK NOTIFICATION HANDLER (for HistoryPage) ---
-  const addNotification = useCallback((message: string) => {
-    console.log("In-app notification:", message);
+  // --- IN-APP TOAST NOTIFICATION ---
+  const addNotification = useCallback((message: string, type: 'success' | 'warning' = 'success') => {
+    setToastMessage({ text: message, type });
+    setTimeout(() => setToastMessage(null), 4000);
   }, []);
 
-  const handleManualAddSession = (session: { startTime: Date; endTime: Date }) => {
+  const handleManualAddSession = (session: { startTime: Date; endTime: Date }): boolean => {
     const rStart = roundEntryTime(session.startTime);
     const rEnd = roundExitTime(session.endTime);
+    if (hasSessionOverlap({ startTime: rStart, endTime: rEnd }, workSessions)) {
+      addNotification("Există deja o sesiune care se suprapune cu acest interval!", 'warning');
+      return false;
+    }
     const newSession: WorkSession = {
       id: `${new Date(rStart).getTime()}-${Math.random().toString(36).substring(2, 9)}`,
       startTime: rStart,
@@ -221,6 +235,29 @@ const App: React.FC = () => {
       modeFlag: settings.hasNoLimit,
     };
     setWorkSessions(prev => [...prev, newSession]);
+    return true;
+  };
+
+  const handleStartShift2Live = () => {
+    const now = new Date();
+    const start1630 = new Date(now);
+    if (now.getHours() < 8) {
+      // După miezul nopții -> tura a început ieri la 16:30
+      start1630.setDate(start1630.getDate() - 1);
+      start1630.setHours(16, 30, 0, 0);
+    } else if (now.getHours() < 16 || (now.getHours() === 16 && now.getMinutes() < 30)) {
+      // Înainte de 16:30 azi -> pornim de acum ca startTime să nu fie în viitor
+      start1630.setTime(now.getTime());
+    } else {
+      start1630.setHours(16, 30, 0, 0);
+    }
+    setIsWorking(true);
+    setStartTime(start1630);
+    if (settings.smartAlertsEnabled ?? true) {
+      scheduleShiftAlerts(settings.userName || 'Dorobanțu Nicolae-Florin', start1630);
+    }
+    const startLabel = start1630.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' });
+    addNotification(`Cronometru Schimbul 2 pornit live (start setat la ${startLabel})!`);
   };
 
   const handleUpdateSession = (identifier: string | number, newStart: Date, newEnd: Date) => {
@@ -347,45 +384,20 @@ const App: React.FC = () => {
     };
   }, [weekOffset, weeklyChartData]);
 
-  // 2. Grand Totals (Monthly) for Cards
+  // 2. Grand Totals (Monthly) for Cards — sursă unică de adevăr
   const currentMonthStats = useMemo(() => {
     const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-
-    let totalNormal = 0;
-    let totalOvertime = 0;
-    const uniqueDays = new Set<string>();
-    const ticketDays = new Set<string>();
-    const dailyMap: { [key: string]: number } = {};
-
-    const addToMap = (start: Date, end: Date) => {
-      const sDate = new Date(start);
-      if (sDate >= startOfMonth) {
-        const k = getLocalISODate(sDate);
-        const h = calculateDurationWithBreak(new Date(start), new Date(end));
-        dailyMap[k] = (dailyMap[k] || 0) + h;
-        uniqueDays.add(k);
-
-        // Condiție strictă tichete: exclusiv Luni-Vineri care NU sunt sărbători legale
-        const dayOfWeek = sDate.getDay();
-        const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-        const isHoliday = (settings.legalHolidays || []).includes(k);
-        if (!isWeekend && !isHoliday && h > 0) {
-          ticketDays.add(k);
-        }
-      }
+    const combinedSessions: WorkSession[] =
+      isWorking && startTime
+        ? [...workSessions, { id: '__active__', startTime, endTime: currentTime }]
+        : workSessions;
+    const stats = calculateMonthlyStats(combinedSessions, now.getFullYear(), now.getMonth(), settings);
+    return {
+      totalNormal: stats.normalHours,
+      totalOvertime: stats.overtimeHours,
+      daysWorked: stats.daysWorked,
+      ticketDaysCount: stats.ticketDaysCount,
     };
-
-    workSessions.forEach(s => addToMap(new Date(s.startTime), new Date(s.endTime)));
-    if (isWorking && startTime) addToMap(startTime, currentTime);
-
-    Object.entries(dailyMap).forEach(([dateStr, hours]) => {
-      const split = splitHoursByDay(hours, new Date(dateStr), settings.normalHoursLimit, settings.hasNoLimit, settings.legalHolidays);
-      totalNormal += split.normalHours;
-      totalOvertime += split.overtimeHours;
-    });
-
-    return { totalNormal, totalOvertime, daysWorked: uniqueDays.size, ticketDaysCount: ticketDays.size };
   }, [workSessions, isWorking, startTime, currentTime, settings]);
 
   // Helper
@@ -458,6 +470,20 @@ const App: React.FC = () => {
       <div className="max-w-[500px] mx-auto min-h-screen relative shadow-2xl overflow-hidden bg-[var(--nm-bg)]">
 
         <div className="relative z-10 flex flex-col h-full min-h-screen">
+
+          {/* FLOATING TOAST NOTIFICATION */}
+          {toastMessage && (
+            <div className="fixed top-14 left-4 right-4 z-[80] flex justify-center pointer-events-none animate-fade-in">
+              <div className={`max-w-[440px] w-full px-4 py-3 rounded-2xl shadow-2xl border text-xs font-bold flex items-center gap-2 ${
+                toastMessage.type === 'warning'
+                  ? 'bg-amber-600 border-amber-400 text-white'
+                  : 'bg-emerald-600 border-emerald-400 text-white'
+              }`}>
+                <span>{toastMessage.type === 'warning' ? '⚠️' : '✅'}</span>
+                <span>{toastMessage.text}</span>
+              </div>
+            </div>
+          )}
 
           {/* MAIN CONTENT AREA */}
           <main className="flex-1 relative">
@@ -582,8 +608,9 @@ const App: React.FC = () => {
                         onClick={() => {
                           const s1 = SHIFT_PRESETS[0]; // Schimbul 1 (06:30 - 16:30)
                           const newSession = createSessionFromPreset(s1, new Date());
-                          handleManualAddSession(newSession);
-                          addNotification("Schimbul 1 (06:30 – 16:30) înregistrat cu succes! (8h normă + 1.5h suplimentare)");
+                          if (handleManualAddSession(newSession)) {
+                            addNotification("Schimbul 1 (06:30 – 16:30) înregistrat cu succes! (8h normă + 1.5h suplimentare)");
+                          }
                         }}
                         className="nm-shift-card p-4 flex flex-col justify-between group"
                       >
@@ -654,16 +681,7 @@ const App: React.FC = () => {
                     <div className="pt-3 border-t border-[var(--nm-border)] flex flex-wrap items-center justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          const start1630 = new Date();
-                          start1630.setHours(16, 30, 0, 0);
-                          setIsWorking(true);
-                          setStartTime(start1630);
-                          if (settings.smartAlertsEnabled ?? true) {
-                            scheduleShiftAlerts(settings.userName || 'Dorobanțu Nicolae-Florin', start1630);
-                          }
-                          addNotification("Cronometru Schimbul 2 pornit live (start setat la 16:30)!");
-                        }}
+                        onClick={handleStartShift2Live}
                         className="nm-btn py-1.5 px-3 rounded-xl text-xs font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5"
                       >
                         <span>▶️</span>
@@ -675,8 +693,9 @@ const App: React.FC = () => {
                         onClick={() => {
                           const s1Scurt = SHIFT_PRESETS[1]; // Schimbul 1 scurt 06:30 - 15:00
                           const newSession = createSessionFromPreset(s1Scurt, new Date());
-                          handleManualAddSession(newSession);
-                          addNotification("Schimbul 1 scurt (06:30 – 15:00) înregistrat cu succes! (8h normă)");
+                          if (handleManualAddSession(newSession)) {
+                            addNotification("Schimbul 1 scurt (06:30 – 15:00) înregistrat cu succes! (8h normă)");
+                          }
                         }}
                         className="nm-btn py-1.5 px-3 rounded-xl text-xs font-bold text-[var(--nm-text-muted)] hover:text-[var(--nm-text)] flex items-center gap-1.5"
                       >
@@ -776,7 +795,7 @@ const App: React.FC = () => {
 
           {/* CONFIRMATION MODAL */}
           {showStopConfirmation && (
-            <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 modal-safe-inset bg-black/60 backdrop-blur-sm animate-fade-in overflow-y-auto">
+            <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 modal-safe-inset bg-black/60 backdrop-blur-sm animate-fade-in overflow-y-auto">
               <div className="bg-white dark:bg-zinc-900 rounded-3xl p-6 w-full max-w-sm shadow-2xl scale-100">
                 <h3 className="text-xl font-bold mb-2 text-center text-gray-900 dark:text-white">Oprești sesiunea?</h3>
                 <p className="text-center text-gray-500 mb-6">Ai lucrat {formatTime((new Date().getTime() - (startTime?.getTime() || 0)) / 3600000)}.</p>
@@ -797,21 +816,15 @@ const App: React.FC = () => {
             isOpen={isShift2ModalOpen}
             onClose={() => setIsShift2ModalOpen(false)}
             targetDate={new Date()}
+            legalHolidays={settings.legalHolidays}
+            normalHoursLimit={settings.normalHoursLimit}
             onSaveSession={(newSession) => {
-              handleManualAddSession(newSession);
-              addNotification("Schimbul 2 salvat cu succes în pontaj!");
+              if (handleManualAddSession(newSession)) {
+                addNotification("Schimbul 2 salvat cu succes în pontaj!");
+              }
             }}
             isToday={true}
-            onStartLiveTimerFrom1630={() => {
-              const start1630 = new Date();
-              start1630.setHours(16, 30, 0, 0);
-              setIsWorking(true);
-              setStartTime(start1630);
-              if (settings.smartAlertsEnabled ?? true) {
-                scheduleShiftAlerts(settings.userName || 'Dorobanțu Nicolae-Florin', start1630);
-              }
-              addNotification("Cronometru Schimbul 2 pornit live (start setat la 16:30)!");
-            }}
+            onStartLiveTimerFrom1630={handleStartShift2Live}
           />
         </div>
       </div>

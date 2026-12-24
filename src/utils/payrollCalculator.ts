@@ -99,3 +99,15 @@ export function calculatePayroll(inputs: PayrollInputs): PayrollBreakdown {
     restDePlata,
   };
 }
+
+/**
+ * Regula Avicarvil: 1h suplimentară declarată pe fluturaș (plătită 200%)
+ * corespunde la 2h suplimentare reale lucrate.
+ */
+export function realOvertimeToPayslipHours(realOvertimeHours: number): number {
+  return Number((Math.max(0, realOvertimeHours) / 2).toFixed(2));
+}
+
+export function payslipHoursToRealOvertime(payslipHours: number): number {
+  return Number((Math.max(0, payslipHours) * 2).toFixed(2));
+}

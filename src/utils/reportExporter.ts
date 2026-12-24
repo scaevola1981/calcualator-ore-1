@@ -1,6 +1,7 @@
 import type { WorkSession, AppSettings } from '../types';
-import { calculateDurationWithBreak, calculateNightHours } from './timeRounding';
+import { calculateDailyBreakdown } from './timeRounding';
 import { getLocalISODate } from './dateUtils';
+import { getHolidayName } from './holidays';
 
 export interface MonthlyReportDay {
   date: string;          // YYYY-MM-DD
@@ -43,21 +44,6 @@ export interface MonthlyReportData {
     totalRecuperareDays: number;
   };
 }
-
-const HOLIDAY_NAMES: Record<string, string> = {
-  "01-01": "Anul Nou",
-  "01-02": "Anul Nou",
-  "01-06": "Boboteaza",
-  "01-07": "Sf. Ioan Botezătorul",
-  "01-24": "Ziua Unirii Principatelor",
-  "05-01": "Ziua Muncii",
-  "06-01": "Ziua Copilului",
-  "08-15": "Adormirea Maicii Domnului",
-  "11-30": "Sfântul Andrei",
-  "12-01": "Ziua Națională",
-  "12-25": "Crăciunul",
-  "12-26": "A doua zi de Crăciun",
-};
 
 const DAY_NAMES = [
   "Duminică",
@@ -113,8 +99,7 @@ export function generateMonthlyReport(
     const dayOfWeek = curDate.getDay();
     const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
     const isHoliday = (settings.legalHolidays || []).includes(dateStr);
-    const monthDayKey = `${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    const holidayName = isHoliday ? (HOLIDAY_NAMES[monthDayKey] || "Sărbătoare Legală") : undefined;
+    const holidayName = isHoliday ? (getHolidayName(dateStr) || "Sărbătoare Legală") : undefined;
     const specialDay = (settings.specialDays || []).find(sd => sd.date === dateStr);
 
     if (!isWeekend && !isHoliday) {
@@ -125,44 +110,42 @@ export function generateMonthlyReport(
     let timeRangeStr = "-";
     let dayDuration = 0;
     let dayNightHours = 0;
-
-    if (daySessions.length > 0) {
-      // Sortăm crescător
-      daySessions.sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
-      
-      const ranges = daySessions.map(s => {
-        const sStart = new Date(s.startTime);
-        const sEnd = new Date(s.endTime);
-        const dur = calculateDurationWithBreak(sStart, sEnd);
-        dayDuration += dur;
-        dayNightHours += calculateNightHours(sStart, sEnd);
-
-        const fTime = (dt: Date) => dt.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' });
-        return `${fTime(sStart)}-${fTime(sEnd)}`;
-      });
-      timeRangeStr = ranges.join(', ');
-    }
-
     let normH = 0;
     let ovtH = 0;
     let hasTicket = false;
     let status = "Liber";
 
+    if (daySessions.length > 0) {
+      // Sortăm crescător
+      daySessions.sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+
+      const ranges = daySessions.map(s => {
+        const sStart = new Date(s.startTime);
+        const sEnd = new Date(s.endTime);
+        const fTime = (dt: Date) => dt.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' });
+        return `${fTime(sStart)}-${fTime(sEnd)}`;
+      });
+      timeRangeStr = ranges.join(', ');
+
+      const breakdown = calculateDailyBreakdown(
+        daySessions,
+        curDate,
+        settings.normalHoursLimit || 8,
+        settings.hasNoLimit,
+        settings.legalHolidays || []
+      );
+      dayDuration = breakdown.grossDuration;
+      dayNightHours = breakdown.nightHours;
+      normH = breakdown.normalHours;
+      ovtH = breakdown.overtimeHours;
+      hasTicket = breakdown.hasMealTicket;
+    }
+
     if (dayDuration > 0) {
       daysWorked++;
-      if (isWeekend || isHoliday) {
-        normH = 0;
-        ovtH = dayDuration > 0.5 ? dayDuration - 0.5 : dayDuration;
-      } else {
-        const limit = settings.normalHoursLimit || 8;
-        normH = Math.min(dayDuration, limit);
-        const rawOvt = Math.max(0, dayDuration - limit);
-        ovtH = rawOvt > 0 ? Math.max(0, rawOvt - 0.5) : 0;
-      }
-      hasTicket = !isWeekend && !isHoliday && dayDuration > 0;
       status = isWeekend ? "Lucrat Weekend" : isHoliday ? "Lucrat Sărbătoare" : "Lucrat";
-    } else if (specialDay) {
-      // Zile speciale marcate de salariat
+    } else if (specialDay && !isWeekend && !isHoliday) {
+      // Zile speciale marcate de salariat (exclusiv pe zile lucrătoare L-V, fără sărbători)
       if (specialDay.type === 'CO') {
         status = "Concediu de Odihnă (CO)";
         timeRangeStr = "CONCEDIU ODIHNĂ (CO)";
@@ -182,6 +165,10 @@ export function generateMonthlyReport(
         status = "Învoire";
         timeRangeStr = "ÎNVOIRE";
         normH = 0;
+      } else if (specialDay.type === 'LIBER_PLATIT') {
+        status = "Liber Plătit";
+        timeRangeStr = "LIBER PLĂTIT";
+        normH = 8;
       }
       hasTicket = false; // Fără tichet de masă în concediu sau recuperare
     } else if (isHoliday) {
@@ -304,7 +291,7 @@ export function exportReportToCSV(report: MonthlyReportData): void {
 
   lines.push('');
   lines.push(`"Semnătură Salariat:";"________________________";"Aprobat Șef Departament:";"________________________"`);
-  lines.push(`"Data Emiterii:";"${new Date().toLocaleDateString('ro-RO')}";"Generat automat din aplicatia:";"TikTok Work"`);
+  lines.push(`"Data Emiterii:";"${new Date().toLocaleDateString('ro-RO')}";"Generat automat din aplicatia:";"Calculator Ore"`);
 
   // Creăm fișierul cu UTF-8 BOM (\uFEFF) pentru diacritice românești în Excel
   const csvContent = '\uFEFF' + lines.join('\r\n');

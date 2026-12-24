@@ -19,3 +19,33 @@ export const getLocalISODate = (date: Date): string => {
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 };
+
+export const parseLocalISODate = (dateStr: string): Date => {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+export const isWeekendOrHoliday = (date: Date, legalHolidays: string[] = []): boolean => {
+  const day = date.getDay();
+  if (day === 0 || day === 6) return true;
+  return legalHolidays.includes(getLocalISODate(date));
+};
+
+export const getWorkingDaysInMonth = (
+  year: number,
+  month: number,
+  holidays: string[] = []
+): number => {
+  if (year < 2000 || year > 2100 || month < 0 || month > 11) return 21;
+
+  let count = 0;
+  for (let day = 1; day <= 31; day++) {
+    const date = new Date(year, month, day);
+    if (date.getMonth() !== month) break;
+
+    if (!isWeekendOrHoliday(date, holidays)) {
+      count++;
+    }
+  }
+  return count > 0 ? count : 21;
+};

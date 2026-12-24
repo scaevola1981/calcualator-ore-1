@@ -116,8 +116,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div className="relative">
               <input
                 type="number"
-                value={settings.monthlySalary || 4200}
-                onChange={(e) => onSettingsChange({ ...settings, monthlySalary: parseFloat(e.target.value) || 0 })}
+                value={settings.monthlySalary === 0 ? '' : (settings.monthlySalary ?? '')}
+                onChange={(e) => onSettingsChange({ ...settings, monthlySalary: e.target.value === '' ? 0 : Math.max(0, parseFloat(e.target.value) || 0) })}
                 className="w-full nm-inset rounded-2xl px-4 py-3.5 text-[var(--nm-text)] font-mono font-bold focus:outline-none transition-all"
                 placeholder="4200"
               />
@@ -133,8 +133,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div className="relative">
               <input
                 type="number"
-                value={settings.grossSalary || 7180}
-                onChange={(e) => onSettingsChange({ ...settings, grossSalary: parseFloat(e.target.value) || 0 })}
+                value={settings.grossSalary === 0 ? '' : (settings.grossSalary ?? '')}
+                onChange={(e) => onSettingsChange({ ...settings, grossSalary: e.target.value === '' ? 0 : Math.max(0, parseFloat(e.target.value) || 0) })}
                 className="w-full nm-inset rounded-2xl px-4 py-3.5 text-[var(--nm-text)] font-mono font-bold focus:outline-none transition-all"
                 placeholder="7180"
               />
@@ -150,8 +150,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div className="relative">
               <input
                 type="number"
-                value={settings.mealTicketValue || 22}
-                onChange={(e) => onSettingsChange({ ...settings, mealTicketValue: parseFloat(e.target.value) || 0 })}
+                value={settings.mealTicketValue === 0 ? '' : (settings.mealTicketValue ?? '')}
+                onChange={(e) => onSettingsChange({ ...settings, mealTicketValue: e.target.value === '' ? 0 : Math.max(0, parseFloat(e.target.value) || 0) })}
                 className="w-full nm-inset rounded-2xl px-4 py-3.5 text-[var(--nm-text)] font-mono font-bold focus:outline-none transition-all"
                 placeholder="22"
               />
@@ -167,8 +167,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <div className="relative">
               <input
                 type="number"
-                value={settings.standardAdvance || 1500}
-                onChange={(e) => onSettingsChange({ ...settings, standardAdvance: parseFloat(e.target.value) || 0 })}
+                value={settings.standardAdvance === 0 ? '' : (settings.standardAdvance ?? '')}
+                onChange={(e) => onSettingsChange({ ...settings, standardAdvance: e.target.value === '' ? 0 : Math.max(0, parseFloat(e.target.value) || 0) })}
                 className="w-full nm-inset rounded-2xl px-4 py-3.5 text-[var(--nm-text)] font-mono font-bold focus:outline-none transition-all"
                 placeholder="1500"
               />

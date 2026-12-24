@@ -69,7 +69,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-2 sm:p-4 overflow-y-auto modal-safe-inset">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 backdrop-blur-md p-2 sm:p-4 overflow-y-auto modal-safe-inset">
       {/* CONTAINER MODAL */}
       <div className="nm-card !rounded-[32px] w-full max-w-4xl overflow-hidden my-auto max-h-[95vh] flex flex-col animate-fade-in text-[var(--nm-text)] border border-[var(--nm-border)] shadow-2xl">
         
@@ -344,7 +344,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
           </div>
 
           <div className="mt-6 text-center text-[10px] text-[var(--nm-text-muted)] font-sans">
-            Generat din aplicația TikTok Work • Valabil ca dovadă a timpului lucrat conform pontajului GPS și manual
+            Generat din aplicația Calculator Ore • Evidență pontaj individual
           </div>
         </div>
 

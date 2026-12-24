@@ -6,7 +6,7 @@ import {
   createShift2Session,
   Shift2ExitOption,
 } from '../utils/shiftPresets';
-import { calculateDurationWithBreak, calculateNightHours } from '../utils/timeRounding';
+import { calculateDailyBreakdown } from '../utils/timeRounding';
 
 interface Shift2ModalProps {
   isOpen: boolean;
@@ -15,6 +15,8 @@ interface Shift2ModalProps {
   onSaveSession: (session: WorkSession) => void;
   onStartLiveTimerFrom1630?: () => void;
   isToday?: boolean;
+  legalHolidays?: string[];
+  normalHoursLimit?: number;
 }
 
 export const Shift2Modal: React.FC<Shift2ModalProps> = ({
@@ -24,6 +26,8 @@ export const Shift2Modal: React.FC<Shift2ModalProps> = ({
   onSaveSession,
   onStartLiveTimerFrom1630,
   isToday = false,
+  legalHolidays = [],
+  normalHoursLimit = 8,
 }) => {
   const [selectedHour, setSelectedHour] = useState<number>(2);
   const [selectedMinute, setSelectedMinute] = useState<number>(0);
@@ -33,28 +37,26 @@ export const Shift2Modal: React.FC<Shift2ModalProps> = ({
     return createShift2Session(targetDate, selectedHour, selectedMinute);
   }, [targetDate, selectedHour, selectedMinute]);
 
-  // Calculează orele exacte (normale, suplimentare cu pauză dedusă, ore de noapte)
+  // Calculează orele exacte folosind motorul unic (include weekend/sărbători și -30m pauză noapte)
   const stats = useMemo(() => {
-    const sStart = previewSession.startTime;
-    const sEnd = previewSession.endTime;
-    const totalDuration = calculateDurationWithBreak(sStart, sEnd);
-    const nightH = calculateNightHours(sStart, sEnd);
-
-    const normalLimit = 8;
-    const normH = Math.min(totalDuration, normalLimit);
-    const rawOvertime = Math.max(0, totalDuration - normalLimit);
-    // Regula stabilită de Florin: 30 min pauză scăzută exclusiv din suplimentare
-    const overtimeH = rawOvertime > 0 ? Math.max(0, rawOvertime - 0.5) : 0;
-    const totalEffective = normH + overtimeH;
+    const breakdown = calculateDailyBreakdown(
+      [previewSession],
+      targetDate,
+      normalHoursLimit,
+      false,
+      legalHolidays
+    );
 
     return {
-      grossDuration: totalDuration,
-      normalHours: normH,
-      overtimeHours: overtimeH,
-      nightHours: nightH,
-      totalEffective,
+      grossDuration: breakdown.grossDuration,
+      normalHours: breakdown.normalHours,
+      overtimeHours: breakdown.overtimeHours,
+      rawNightHours: breakdown.rawNightHours,
+      nightHours: breakdown.nightHours,
+      totalEffective: breakdown.totalHours,
+      isWeekendOrHoliday: breakdown.isWeekend || breakdown.isHoliday,
     };
-  }, [previewSession]);
+  }, [previewSession, targetDate, normalHoursLimit, legalHolidays]);
 
   if (!isOpen) return null;
 
@@ -75,7 +77,7 @@ export const Shift2Modal: React.FC<Shift2ModalProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 overflow-y-auto animate-fade-in modal-safe-inset">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 backdrop-blur-md p-4 overflow-y-auto animate-fade-in modal-safe-inset">
       <div className="nm-card !rounded-[32px] w-full max-w-lg overflow-hidden my-auto flex flex-col text-[var(--nm-text)] border border-[var(--nm-border)] shadow-2xl">
         
         {/* HEADER NEO-SKEUOMORPHIC */}
@@ -248,7 +250,9 @@ export const Shift2Modal: React.FC<Shift2ModalProps> = ({
                 <span className="text-base font-black text-indigo-600 dark:text-indigo-400">
                   {stats.nightHours} ore
                 </span>
-                <span className="text-[9px] text-indigo-500 block leading-tight">după 22:00</span>
+                <span className="text-[9px] text-indigo-500 block leading-tight">
+                  {stats.rawNightHours > stats.nightHours ? '-30m pauză' : 'după 22:00'}
+                </span>
               </div>
 
               <div className="nm-inset-sm p-2.5">
