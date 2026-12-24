@@ -2,9 +2,9 @@
 <html lang="ro">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/favicon.png" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.json" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     
     <!-- PWA / iOS Web App Meta Tags -->
@@ -18,7 +18,7 @@
     <title>Calculator Ore</title>
     <script>
       (function() {
-        const CURRENT_VERSION = 'v6.5.0-20260927-top-safe-area-shield';
+        const CURRENT_VERSION = 'v6.6.0-20261224-business-logic-pages';
         const lastVersion = localStorage.getItem('__app_version_ts__');
         if (lastVersion !== CURRENT_VERSION) {
           localStorage.setItem('__app_version_ts__', CURRENT_VERSION);
@@ -38,8 +38,8 @@
         }
       })();
     </script>
-    <script type="module" crossorigin src="/assets/index-tkQIl4se.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-D1Xwuv52.css">
+    <script type="module" crossorigin src="./assets/index-Cy5gtijj.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CZ9NVFne.css">
   </head>
   <body>
     <div id="root"></div>
@@ -63,7 +63,7 @@
           }
         } else {
           window.addEventListener('load', () => {
-            navigator.serviceWorker.register('/sw.js').catch((err) => {
+            navigator.serviceWorker.register('./sw.js').catch((err) => {
               console.log('SW registration skipped or failed:', err);
             });
           });
