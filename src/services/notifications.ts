@@ -67,85 +67,11 @@ export const initializeNotifications = async (): Promise<boolean> => {
     }
 };
 
-// Send notification on zone entry
-export const notifyZoneEntry = async (userName: string) => {
-    if (Capacitor.getPlatform() === 'web') return;
-    try {
-        await LocalNotifications.schedule({
-            notifications: [
-                {
-                    id: 1,
-                    title: '🟢 Agent ZONA - Pontaj Pornit!',
-                    body: `Salut, ${userName}! Agentul ZONA a pornit cronometrul. Spor la muncă! 💪`,
-                    schedule: { at: new Date(Date.now() + 100) },
-                    channelId: 'pontaj_entry',
-                    // Use system default sound if enabled, nothing if disabled (requires logic but LocalNotifications acts weird with 'undefined' sound sometimes, best is rely on channel)
-                    // If soundEnabled is false, we technically need a silent channel. 
-                    // For now, let's assume relying on system volume.
-                    // sound: soundEnabled ? undefined : undefined, 
-                    smallIcon: 'ic_launcher', // Use app icon
-                    largeIcon: 'ic_launcher',
-                    iconColor: '#007AFF', // Blue
-                    actionTypeId: '',
-                    extra: {
-                        type: 'zone_entry'
-                    }
-                },
-            ],
-        });
-        console.log('[Notificări] Notificare intrare trimisă');
-    } catch (error) {
-        console.error('[Notificări] Eroare la trimitere notificare intrare:', error);
-    }
-};
-
-// Format duration
-const formatDuration = (startTime: Date, endTime: Date): string => {
-    const diffMs = endTime.getTime() - startTime.getTime();
-    const hours = Math.floor(diffMs / (1000 * 60 * 60));
-    const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
-    if (hours === 0) return `${minutes} minute`;
-    else if (minutes === 0) return `${hours} ore`;
-    else return `${hours} ore și ${minutes} minute`;
-};
-
-// Send notification on zone exit
-export const notifyZoneExit = async (userName: string, startTime?: Date) => {
-    if (Capacitor.getPlatform() === 'web') return;
-    try {
-        let timeWorked = '';
-        if (startTime) {
-            timeWorked = ` Ai lucrat ${formatDuration(startTime, new Date())}.`;
-        }
-
-        await LocalNotifications.schedule({
-            notifications: [
-                {
-                    id: 2,
-                    title: '🔴 Agent ZONA - Zi Încheiată!',
-                    body: `Bravo, ${userName}!${timeWorked} Datele au fost salvate. Odihnă plăcută! ☕`,
-                    schedule: { at: new Date(Date.now() + 100) },
-                    channelId: 'pontaj_exit',
-                    smallIcon: 'ic_launcher',
-                    largeIcon: 'ic_launcher',
-                    iconColor: '#FF3B30', // Red
-                    extra: {
-                        type: 'zone_exit'
-                    }
-                },
-            ],
-        });
-        console.log('[Notificări] Notificare ieșire trimisă');
-    } catch (error) {
-        console.error('[Notificări] Eroare la trimitere notificare ieșire:', error);
-    }
-};
-
 // Cancel all
 export const cancelAllNotifications = async () => {
     if (Capacitor.getPlatform() === 'web') return;
     try {
-        await LocalNotifications.cancel({ notifications: [{ id: 1 }, { id: 2 }, { id: 10 }, { id: 11 }] });
+        await LocalNotifications.cancel({ notifications: [{ id: 10 }, { id: 11 }] });
     } catch (error) {
         console.error('[Notificări] Eroare la anulare notificări:', error);
     }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback } from "react";
 import {
   Clock,
   Home,
@@ -170,24 +170,6 @@ const App: React.FC = () => {
       metaTheme.setAttribute('content', isDark ? '#0A1422' : '#E8EEF5');
     }
   }, [settings.theme, isLoading]);
-
-  // --- REFS FOR GEOFENCING (Fresh State Access) ---
-  const isWorkingRef = useRef(isWorking);
-  const startTimeRef = useRef(startTime);
-  const settingsRef = useRef(settings);
-  const isLoadingRef = useRef(isLoading);
-
-  useEffect(() => {
-    isLoadingRef.current = isLoading;
-  }, [isLoading]);
-
-  useEffect(() => {
-    isWorkingRef.current = isWorking;
-    startTimeRef.current = startTime;
-    settingsRef.current = settings;
-  }, [isWorking, startTime, settings]);
-
-
 
   // --- HANDLERS ---
   const handleStartStop = () => {
