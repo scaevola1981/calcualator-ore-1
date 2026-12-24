@@ -1,34 +1,36 @@
-/* Modern Design System - Contor Ore Muncă v6.0.0 */
+/* Clean Minimal Design System - Calculator Ore */
 
-/* Tailwind CSS */
 @import "tailwindcss";
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
 
-/* CSS Custom Properties - Neo-Skeuomorphic & Adaptive Dual-Theme System */
+/* Design Tokens — Light & Dark */
 :root {
-  --bg-app: #E8EEF5;
-  --bg-opp: #E8EEF5;
+  color-scheme: light;
+
+  --bg-app: #F6F7F9;
+  --bg-opp: #F6F7F9;
   --text-main: #0F172A;
   --text-primary: #0F172A;
-  --card-bg: #E8EEF5;
-  --card-gradient: linear-gradient(135deg, #00C6FF 0%, #0072FF 100%);
+  --card-bg: #FFFFFF;
 
-  /* Neo-Skeuomorphic Light Tokens (+10% contrast accentuated) */
-  --nm-bg: #E8EEF5;
-  --nm-surface: #E8EEF5;
-  --nm-card-grad: linear-gradient(145deg, #F0F6FD, #DFE6F1);
-  --nm-shadow-dark: #B2C2D6;
-  --nm-shadow-light: #FFFFFF;
-  --nm-inset-bg: #D9E3F0;
-  --nm-border: rgba(255, 255, 255, 0.95);
+  --nm-bg: #F6F7F9;
+  --nm-surface: #FFFFFF;
+  --nm-inset-bg: #F1F3F6;
+  --nm-border: rgba(15, 23, 42, 0.08);
+  --nm-border-strong: rgba(15, 23, 42, 0.14);
   --nm-text: #0F172A;
   --nm-text-muted: #64748B;
+  --nm-accent: #2563EB;
+  --nm-accent-soft: rgba(37, 99, 235, 0.10);
+  --nm-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --nm-shadow-dock: 0 10px 30px rgba(15, 23, 42, 0.10), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --nm-dock-bg: rgba(255, 255, 255, 0.86);
 
   /* Safe Area Support */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -36,30 +38,54 @@
 }
 
 .dark {
-  --bg-opp: #0A1422;
-  --text-primary: #F8FAFC;
-  --card-bg: #0F2034;
+  color-scheme: dark;
 
-  /* Neo-Skeuomorphic Dark Tokens (+10% contrast accentuated) */
-  --nm-bg: #0A1422;
-  --nm-surface: #0F2034;
-  --nm-card-grad: linear-gradient(145deg, #12243B, #0B1727);
-  --nm-shadow-dark: #02050A;
-  --nm-shadow-light: #1E3B5C;
-  --nm-inset-bg: #050B14;
+  --bg-opp: #0B0F17;
+  --text-primary: #F8FAFC;
+  --card-bg: #131926;
+
+  --nm-bg: #0B0F17;
+  --nm-surface: #131926;
+  --nm-inset-bg: #1B2333;
   --nm-border: rgba(255, 255, 255, 0.08);
+  --nm-border-strong: rgba(255, 255, 255, 0.14);
   --nm-text: #F8FAFC;
   --nm-text-muted: #94A3B8;
+  --nm-accent: #3B82F6;
+  --nm-accent-soft: rgba(59, 130, 246, 0.18);
+  --nm-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.30);
+  --nm-shadow-dock: 0 12px 32px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --nm-dock-bg: rgba(19, 25, 38, 0.86);
+}
+
+/* Global Base */
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  background-color: var(--nm-bg);
+  color: var(--nm-text);
+  transition: background-color 0.2s ease, color 0.2s ease;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+input[type="range"] {
+  accent-color: var(--nm-accent);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--nm-accent);
+  outline-offset: 2px;
 }
 
 /* iOS Safe Area Utilities */
 .header-safe-top {
-  padding-top: 4.5rem !important;
-  padding-top: calc(env(safe-area-inset-top) + 1.75rem) !important;
-  padding-top: max(4.5rem, calc(env(safe-area-inset-top) + 1.75rem)) !important;
+  padding-top: 1.5rem !important;
+  padding-top: calc(env(safe-area-inset-top) + 1.25rem) !important;
+  padding-top: max(1.5rem, calc(env(safe-area-inset-top) + 1.25rem)) !important;
 }
 
-/* Top Safe Area Status Bar Shield (Blocks scrolled content from overlapping iOS status bar) */
 .top-safe-area-shield {
   position: fixed;
   top: 0;
@@ -68,336 +94,201 @@
   z-index: 45;
   pointer-events: none;
   background: var(--nm-bg);
-  height: 0px;
-  height: env(safe-area-inset-top);
-  transition: background-color 0.25s ease;
+  height: env(safe-area-inset-top, 0px);
+  transition: background-color 0.2s ease;
 }
 
 @supports (padding-top: env(safe-area-inset-top)) {
   .top-safe-area-shield {
-    height: calc(env(safe-area-inset-top) + 4px);
-    background: var(--nm-bg);
-    -webkit-backdrop-filter: blur(20px);
-    backdrop-filter: blur(20px);
+    height: calc(env(safe-area-inset-top) + 2px);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
   }
   .top-safe-area-shield::after {
     content: '';
     position: absolute;
-    bottom: -12px;
+    bottom: -10px;
     left: 0;
     right: 0;
-    height: 12px;
+    height: 10px;
     background: linear-gradient(to bottom, var(--nm-bg), transparent);
     pointer-events: none;
   }
 }
 
 .modal-safe-inset {
-  padding-top: 1.5rem !important;
-  padding-top: calc(env(safe-area-inset-top) + 1.25rem) !important;
-  padding-top: max(1.5rem, calc(env(safe-area-inset-top) + 1.25rem)) !important;
-  padding-bottom: 1.5rem !important;
-  padding-bottom: calc(env(safe-area-inset-bottom) + 1.25rem) !important;
-  padding-bottom: max(1.5rem, calc(env(safe-area-inset-bottom) + 1.25rem)) !important;
-}
-
-.bottom-nav-safe {
-  bottom: 20px !important;
-  bottom: calc(env(safe-area-inset-bottom) + 8px) !important;
-  bottom: max(20px, calc(env(safe-area-inset-bottom) + 8px)) !important;
+  padding-top: max(1.25rem, calc(env(safe-area-inset-top) + 1rem)) !important;
+  padding-bottom: max(1.25rem, calc(env(safe-area-inset-bottom) + 1rem)) !important;
 }
 
 .bottom-dock-fixed {
-  bottom: 20px !important;
-  bottom: calc(env(safe-area-inset-bottom) + 8px) !important;
-  bottom: max(20px, calc(env(safe-area-inset-bottom) + 8px)) !important;
-}
-
-.start-btn-safe {
-  bottom: calc(max(0.75rem, calc(env(safe-area-inset-bottom) + 0.6rem)) + 4rem + 1.25rem) !important;
+  bottom: max(14px, calc(env(safe-area-inset-bottom) + 8px)) !important;
 }
 
 /* ========================================================
-   NEO-SKEUOMORPHIC / NEUMORPHIC DESIGN SYSTEM
-   Tactile Depth, Dual Shadows, Extruded & Inset Surfaces
-   (+10% Accentuated Shadows & High Contrast)
+   CLEAN MINIMAL SURFACES & CONTROLS
    ======================================================== */
 
-/* Extruded Elevated Panel */
 .nm-card {
-  background: var(--nm-card-grad);
-  box-shadow: 8px 8px 20px var(--nm-shadow-dark), -8px -8px 20px var(--nm-shadow-light);
-  border: 1px solid var(--nm-border);
-  border-radius: 26px;
-  color: var(--nm-text);
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* Subtle Elevated Surface */
-.nm-card-sm {
-  background: var(--nm-card-grad);
-  box-shadow: 5px 5px 12px var(--nm-shadow-dark), -5px -5px 12px var(--nm-shadow-light);
+  background: var(--nm-surface);
   border: 1px solid var(--nm-border);
   border-radius: 20px;
+  box-shadow: var(--nm-shadow-sm);
   color: var(--nm-text);
 }
 
-/* Recessed Inset Well / Slot (Indicators, inputs, value capsules) */
+.nm-card-sm {
+  background: var(--nm-surface);
+  border: 1px solid var(--nm-border);
+  border-radius: 14px;
+  color: var(--nm-text);
+}
+
 .nm-inset {
   background: var(--nm-inset-bg);
-  box-shadow: inset 3.5px 3.5px 8px var(--nm-shadow-dark), inset -3.5px -3.5px 8px var(--nm-shadow-light);
   border: 1px solid var(--nm-border);
-  border-radius: 16px;
+  border-radius: 12px;
 }
 
 .nm-inset-sm {
   background: var(--nm-inset-bg);
-  box-shadow: inset 2.5px 2.5px 5.5px var(--nm-shadow-dark), inset -2.5px -2.5px 5.5px var(--nm-shadow-light);
-  border-radius: 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
 }
 
-/* Interactive Tactile Button */
 .nm-btn {
-  background: var(--nm-card-grad);
-  box-shadow: 5px 5px 12px var(--nm-shadow-dark), -5px -5px 12px var(--nm-shadow-light);
-  border: 1px solid var(--nm-border);
+  background: var(--nm-surface);
+  border: 1px solid var(--nm-border-strong);
   color: var(--nm-text);
-  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
   cursor: pointer;
   user-select: none;
 }
 
-.nm-btn:hover {
-  box-shadow: 7px 7px 16px var(--nm-shadow-dark), -7px -7px 16px var(--nm-shadow-light);
-  transform: translateY(-1px);
+.nm-btn:hover:not(:disabled) {
+  background: var(--nm-inset-bg);
 }
 
-.nm-btn:active,
-.nm-btn-active {
-  box-shadow: inset 3.5px 3.5px 7px var(--nm-shadow-dark), inset -3.5px -3.5px 7px var(--nm-shadow-light) !important;
-  transform: translateY(1px);
+.nm-btn:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
-/* Round Tactile Button */
 .nm-btn-round {
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
   border-radius: 9999px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--nm-card-grad);
-  box-shadow: 5px 5px 12px var(--nm-shadow-dark), -5px -5px 12px var(--nm-shadow-light);
+  background: var(--nm-surface);
   border: 1px solid var(--nm-border);
   color: var(--nm-text);
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
   cursor: pointer;
 }
 
-.nm-btn-round:hover {
-  transform: scale(1.05);
-  box-shadow: 6px 6px 14px var(--nm-shadow-dark), -6px -6px 14px var(--nm-shadow-light);
+.nm-btn-round:hover:not(:disabled) {
+  background: var(--nm-inset-bg);
+  border-color: var(--nm-border-strong);
 }
 
-.nm-btn-round:active {
-  box-shadow: inset 2.5px 2.5px 6px var(--nm-shadow-dark), inset -2.5px -2.5px 6px var(--nm-shadow-light) !important;
-  transform: scale(0.96);
+.nm-btn-round:active:not(:disabled) {
+  transform: scale(0.95);
 }
 
-/* Tactile Shift Switch Card */
 .nm-shift-card {
-  background: var(--nm-card-grad);
-  box-shadow: 7px 7px 18px var(--nm-shadow-dark), -7px -7px 18px var(--nm-shadow-light);
+  background: var(--nm-inset-bg);
   border: 1px solid var(--nm-border);
-  border-radius: 24px;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 16px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
   cursor: pointer;
   text-align: left;
 }
 
 .nm-shift-card:hover {
-  box-shadow: 9px 9px 22px var(--nm-shadow-dark), -9px -9px 22px var(--nm-shadow-light);
-  transform: translateY(-2px);
+  background: var(--nm-surface);
+  border-color: var(--nm-border-strong);
 }
 
 .nm-shift-card:active {
-  box-shadow: inset 4.5px 4.5px 10px var(--nm-shadow-dark), inset -4.5px -4.5px 10px var(--nm-shadow-light) !important;
-  transform: translateY(1px) scale(0.99);
+  transform: scale(0.98);
 }
 
-/* Physical Illuminated LEDs */
+/* Minimal flat status dots */
 .nm-led {
-  position: relative;
   display: inline-block;
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 9999px;
 }
 
 .nm-led-amber {
-  background: radial-gradient(circle at 35% 35%, #FDE68A 0%, #F59E0B 60%, #B45309 100%);
-  box-shadow: 0 0 8px rgba(245, 158, 11, 0.9), inset 1px 1px 2px #FFFFFF;
+  background: #F59E0B;
 }
 
 .nm-led-indigo {
-  background: radial-gradient(circle at 35% 35%, #C7D2FE 0%, #6366F1 60%, #4338CA 100%);
-  box-shadow: 0 0 8px rgba(99, 102, 241, 0.9), inset 1px 1px 2px #FFFFFF;
+  background: #6366F1;
 }
 
 .nm-led-green {
-  background: radial-gradient(circle at 35% 35%, #A7F3D0 0%, #10B981 60%, #047857 100%);
-  box-shadow: 0 0 8px rgba(16, 185, 129, 0.9), inset 1px 1px 2px #FFFFFF;
+  background: #10B981;
 }
 
-/* Floating Bottom Navigation Dock (+20% Enlarged) */
+/* Compact Frosted Navigation Dock */
 .nm-nav-dock {
-  background: var(--nm-card-grad);
-  box-shadow: 12px 12px 32px var(--nm-shadow-dark), -12px -12px 32px var(--nm-shadow-light);
-  border: 1.5px solid var(--nm-border);
-  border-radius: 35px;
+  background: var(--nm-dock-bg);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--nm-border-strong);
+  border-radius: 24px;
+  box-shadow: var(--nm-shadow-dock);
 }
 
 .nm-nav-active {
-  background: var(--nm-inset-bg);
-  box-shadow: inset 4px 4px 8px var(--nm-shadow-dark), inset -4px -4px 8px var(--nm-shadow-light);
-  border-radius: 24px;
-  color: #2563EB !important;
+  background: var(--nm-accent-soft);
+  border-radius: 16px;
+  color: var(--nm-accent) !important;
 }
 
-.dark .nm-nav-active {
-  color: #38BDF8 !important;
-}
-
-/* Master 3D Power Button (START / STOP MUNCĂ) */
+/* Primary Action Buttons (Start / Stop) */
 .nm-power-btn-start {
-  background: linear-gradient(145deg, #10B981, #059669);
-  box-shadow: 6px 6px 16px rgba(16, 185, 129, 0.4),
-              -6px -6px 16px var(--nm-shadow-light),
-              inset 1px 1px 2px rgba(255, 255, 255, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: #059669;
   color: #FFFFFF;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  border: 1px solid transparent;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+  cursor: pointer;
 }
 
 .nm-power-btn-start:hover {
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 8px 8px 20px rgba(16, 185, 129, 0.5),
-              -8px -8px 20px var(--nm-shadow-light);
+  background: #047857;
 }
 
 .nm-power-btn-start:active {
-  transform: translateY(1px) scale(0.98);
-  box-shadow: inset 4px 4px 8px #047857,
-              inset -4px -4px 8px #34D399 !important;
+  transform: scale(0.97);
 }
 
 .nm-power-btn-stop {
-  background: linear-gradient(145deg, #EF4444, #DC2626);
-  box-shadow: 6px 6px 16px rgba(239, 68, 68, 0.4),
-              -6px -6px 16px var(--nm-shadow-light),
-              inset 1px 1px 2px rgba(255, 255, 255, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: #DC2626;
   color: #FFFFFF;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  border: 1px solid transparent;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+  cursor: pointer;
 }
 
 .nm-power-btn-stop:hover {
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 8px 8px 20px rgba(239, 68, 68, 0.5),
-              -8px -8px 20px var(--nm-shadow-light);
+  background: #B91C1C;
 }
 
 .nm-power-btn-stop:active {
-  transform: translateY(1px) scale(0.98);
-  box-shadow: inset 4px 4px 8px #B91C1C,
-              inset -4px -4px 8px #F87171 !important;
+  transform: scale(0.97);
 }
-
-/* Global Styles */
-body {
-  font-family: 'Inter', -apple-system, sans-serif;
-  background-color: var(--bg-opp);
-  color: var(--text-primary);
-  transition: background-color 0.3s ease, color 0.3s ease;
-  min-height: 100vh;
-  -webkit-font-smoothing: antialiased;
-}
-
-/* Vibrant Gradient Card */
-.bg-gradient-vibrant {
-  background: linear-gradient(135deg, #00C6FF 0%, #0072FF 100%);
-  color: white;
-  box-shadow: 0 10px 20px rgba(0, 114, 255, 0.2);
-}
-
-/* Navigation Gradient */
-.bg-gradient-nav {
-  background: linear-gradient(90deg, #00C6FF 0%, #0072FF 100%);
-  color: white;
-}
-
-/* Header Gradient Background Style */
-.header-gradient-bg {
-  background: linear-gradient(135deg, #00C6FF 0%, #0072FF 100%);
-  transition: background 0.3s ease;
-}
-
-.dark .header-gradient-bg {
-  background: linear-gradient(135deg, #0F2238 0%, #162E4C 100%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-/* Legacy Glass Support */
-.card-glass {
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  border-radius: 25px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
-  color: var(--text-dark);
-}
-
-/* Glassmorphism v6.0.0 */
-.glass-card,
-.card-modern {
-  background: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(15px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 25px;
-}
-
-.dark .glass-card,
-.dark .card-modern {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-/* V6.0.0 Card Style - Theme Adaptive */
-.card-v6 {
-  background: linear-gradient(135deg, #00C6FF 0%, #0072FF 100%);
-  box-shadow: 0 10px 20px rgba(0, 114, 255, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: white;
-}
-
-.dark .card-v6 {
-  background: rgba(19, 35, 55, 0.85) !important;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4) !important;
-  color: white !important;
-}
-
 
 /* Animations */
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(6px);
   }
-
   to {
     opacity: 1;
     transform: translateY(0);
@@ -405,32 +296,10 @@ body {
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.5s ease-out forwards;
-}
-
-@keyframes pulse-glow {
-  0% {
-    box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.7);
-  }
-
-  70% {
-    box-shadow: 0 0 0 15px rgba(46, 204, 113, 0);
-  }
-
-  100% {
-    box-shadow: 0 0 0 0 rgba(46, 204, 113, 0);
-  }
-}
-
-.animate-glow-green {
-  animation: pulse-glow 2s infinite;
+  animation: fadeIn 0.25s ease-out forwards;
 }
 
 /* Utilities */
-.text-shadow-sm {
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
-}
-
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
@@ -457,14 +326,12 @@ body {
     print-color-adjust: exact !important;
   }
 
-  /* Hide app navigation, buttons, and no-print items */
   .no-print,
   nav,
   button {
     display: none !important;
   }
 
-  /* Neutralize modal overlays for print */
   .fixed.inset-0 {
     position: static !important;
     inset: auto !important;

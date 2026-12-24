@@ -291,110 +291,103 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   }, [recordedStats, standardWorkingDays, fluturasInputs, settings]);
 
   return (
-    <div className="space-y-6 animate-fade-in pb-[125px]">
-      {/* HEADER NEO-SKEUOMORPHIC */}
-      <header className="px-6 pt-16 sm:pt-20 header-safe-top pb-6 nm-card !rounded-t-none !rounded-b-[32px] border-t-0 -mx-1 relative z-20">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-[var(--nm-text)] tracking-tight flex items-center gap-2">
-              Calculator & Fluturaș ⚖️
-            </h1>
-            <div className="nm-inset px-3 py-1 mt-2 inline-flex items-center gap-2">
-              <span className="nm-led nm-led-indigo"></span>
-              <p className="text-xs font-bold text-[var(--nm-text-muted)]">
-                Simulator Salariu & Audit Cap-la-Cap • Avicarvil
-              </p>
-            </div>
-          </div>
+    <div className="space-y-4 animate-fade-in px-4 pb-[104px]">
+      {/* Clean Minimal Header */}
+      <header className="pt-4 header-safe-top pb-1 space-y-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-[var(--nm-text)] tracking-tight">
+            Calculator salariu
+          </h1>
+          <p className="text-xs font-medium text-[var(--nm-text-muted)] mt-0.5">
+            Simulator și verificare fluturaș
+          </p>
+        </div>
 
-          {/* TAB SWITCHER */}
-          <div className="nm-inset p-1.5 rounded-2xl flex relative w-full sm:w-auto">
-            <button
-              onClick={() => setActiveTab('simulator')}
-              className={`flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 ${
-                activeTab === 'simulator'
-                  ? 'nm-card-sm text-sky-600 dark:text-sky-400 font-black scale-100 shadow-sm'
-                  : 'text-[var(--nm-text-muted)] hover:text-[var(--nm-text)]'
-              }`}
-            >
-              <DollarSign size={16} />
-              <span>Simulator</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('audit')}
-              className={`flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 ${
-                activeTab === 'audit'
-                  ? 'nm-card-sm text-emerald-600 dark:text-emerald-400 font-black scale-100 shadow-sm'
-                  : 'text-[var(--nm-text-muted)] hover:text-[var(--nm-text)]'
-              }`}
-            >
-              <FileText size={16} />
-              <span>Audit Fluturaș</span>
-            </button>
-          </div>
+        {/* Segmented Control Tab Switcher */}
+        <div className="nm-inset p-1 flex w-full">
+          <button
+            onClick={() => setActiveTab('simulator')}
+            className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+              activeTab === 'simulator'
+                ? 'bg-[var(--nm-surface)] text-[var(--nm-text)] shadow-sm'
+                : 'text-[var(--nm-text-muted)] hover:text-[var(--nm-text)]'
+            }`}
+          >
+            <DollarSign size={14} />
+            <span>Simulator</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('audit')}
+            className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+              activeTab === 'audit'
+                ? 'bg-[var(--nm-surface)] text-[var(--nm-text)] shadow-sm'
+                : 'text-[var(--nm-text-muted)] hover:text-[var(--nm-text)]'
+            }`}
+          >
+            <FileText size={14} />
+            <span>Audit fluturaș</span>
+          </button>
         </div>
       </header>
 
-      {/* SELECTOR LUNĂ PENTRU SIMULARE / AUDIT */}
-      <div className="px-5">
-        <div className="flex items-center justify-between nm-card p-3 rounded-2xl">
-          <button
-            onClick={() => setSelectedMonthOffset(prev => prev - 1)}
-            className="nm-btn-round !w-9 !h-9 text-[var(--nm-text)]"
-            title="Luna precedentă"
-          >
-            ←
-          </button>
-          <div className="nm-inset-sm px-4 py-1 text-center">
-            <span className="text-[10px] text-[var(--nm-text-muted)] block uppercase font-bold tracking-wider">
-              Luna de referință
-            </span>
-            <span className="text-sm font-black text-[var(--nm-text)] capitalize">
-              {targetDate.toLocaleDateString('ro-RO', { month: 'long', year: 'numeric' })}
-            </span>
-          </div>
-          <button
-            onClick={() => setSelectedMonthOffset(prev => (prev < 0 ? prev + 1 : 0))}
-            disabled={selectedMonthOffset >= 0}
-            className={`nm-btn-round !w-9 !h-9 text-[var(--nm-text)] ${
-              selectedMonthOffset >= 0 ? 'opacity-30 cursor-not-allowed' : ''
-            }`}
-            title="Luna următoare"
-          >
-            →
-          </button>
+      {/* Month Selector */}
+      <div className="flex items-center justify-between nm-card px-3 py-2.5">
+        <button
+          onClick={() => setSelectedMonthOffset(prev => prev - 1)}
+          className="nm-btn-round !w-8 !h-8"
+          aria-label="Luna precedentă"
+        >
+          ←
+        </button>
+        <div className="text-center">
+          <span className="text-[10px] text-[var(--nm-text-muted)] block font-medium">
+            Luna de referință
+          </span>
+          <span className="text-sm font-semibold text-[var(--nm-text)] capitalize">
+            {targetDate.toLocaleDateString('ro-RO', { month: 'long', year: 'numeric' })}
+          </span>
         </div>
+        <button
+          onClick={() => setSelectedMonthOffset(prev => (prev < 0 ? prev + 1 : 0))}
+          disabled={selectedMonthOffset >= 0}
+          className={`nm-btn-round !w-8 !h-8 ${
+            selectedMonthOffset >= 0 ? 'opacity-30 cursor-not-allowed' : ''
+          }`}
+          aria-label="Luna următoare"
+        >
+          →
+        </button>
       </div>
 
       {/* ===================== TAB 1: SIMULATOR SALARIU ===================== */}
       {activeTab === 'simulator' && (
-        <div className="px-5 space-y-5">
-          {/* CARDS MARI REZULTAT */}
-          <div className="nm-card p-6 relative overflow-hidden">
-            <div className="flex justify-between items-start mb-2">
-              <div className="nm-inset-sm px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                Rest de Plată (Lichidare pe Card)
-              </div>
-              <div className="nm-inset-sm px-2.5 py-1 text-[10px] font-black uppercase text-[var(--nm-text-muted)]">
-                După Avans
-              </div>
+        <div className="space-y-4">
+          {/* Primary Result Card */}
+          <div className="nm-card p-5">
+            <div className="flex justify-between items-center">
+              <span className="text-xs font-medium text-[var(--nm-text-muted)]">
+                Rest de plată (după avans)
+              </span>
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                Pe card
+              </span>
             </div>
 
-            <div className="nm-inset p-4 my-3 rounded-2xl text-center">
-              <span className="text-4xl sm:text-5xl font-black font-mono tracking-tight text-emerald-600 dark:text-emerald-400">
+            <div className="my-3 flex items-baseline gap-1.5">
+              <span className="text-4xl font-bold tabular-nums tracking-tight text-emerald-600 dark:text-emerald-400">
                 {simResult.restDePlata.toLocaleString('ro-RO')}
               </span>
-              <span className="text-xl font-bold ml-2 text-emerald-600 dark:text-emerald-400">RON</span>
+              <span className="text-base font-semibold text-[var(--nm-text-muted)]">RON</span>
             </div>
 
             <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--nm-border)] text-xs">
-              <div className="nm-inset-sm p-2.5">
-                <span className="text-[10px] text-[var(--nm-text-muted)] block font-bold uppercase">Salariu Net Total:</span>
-                <span className="text-base font-black font-mono text-[var(--nm-text)]">{simResult.netSalary.toLocaleString('ro-RO')} RON</span>
+              <div>
+                <span className="text-[var(--nm-text-muted)] block">Salariu net</span>
+                <span className="text-sm font-semibold tabular-nums text-[var(--nm-text)]">{simResult.netSalary.toLocaleString('ro-RO')} RON</span>
               </div>
-              <div className="nm-inset-sm p-2.5">
-                <span className="text-[10px] text-[var(--nm-text-muted)] block font-bold uppercase">Venit Brut Total:</span>
-                <span className="text-base font-black font-mono text-[var(--nm-text)]">{simResult.grossTotal.toLocaleString('ro-RO')} RON</span>
+              <div className="text-right">
+                <span className="text-[var(--nm-text-muted)] block">Venit brut</span>
+                <span className="text-sm font-semibold tabular-nums text-[var(--nm-text)]">{simResult.grossTotal.toLocaleString('ro-RO')} RON</span>
               </div>
             </div>
           </div>
@@ -741,7 +734,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
 
       {/* ===================== TAB 2: ÎNCARCĂ FLUTURAȘ & AUDIT ===================== */}
       {activeTab === 'audit' && (
-        <div className="px-5 space-y-5">
+        <div className="space-y-4">
           {/* SECȚIUNE UPLOAD FOTO FLUTURAȘ */}
           <div className="nm-card p-6 text-center space-y-4">
             <div className="w-14 h-14 rounded-2xl nm-inset text-blue-500 flex items-center justify-center mx-auto shadow-inner">
@@ -834,10 +827,10 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
                   )}
                 </div>
                 <div>
-                  <h4 className={`text-sm font-black tracking-tight ${auditDiffs.isAllMatched ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                  <h4 className={`text-sm font-semibold tracking-tight ${auditDiffs.isAllMatched ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                     {auditDiffs.isAllMatched
-                      ? '🟢 Fluturașul este 100% Corect!'
-                      : '🔴 Discrepanțe Identificate în Fluturaș!'}
+                      ? 'Fluturașul corespunde 100%'
+                      : 'Discrepanțe identificate în fluturaș'}
                   </h4>
                   <p className="text-xs text-[var(--nm-text-muted)] mt-1 leading-relaxed">
                     {auditDiffs.isAllMatched

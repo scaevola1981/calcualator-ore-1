@@ -5,10 +5,14 @@ import {
   History,
   Settings as SettingsIcon,
   Calculator,
-  Zap, // Lightning icon for Overtime
+  Zap,
   Square,
   RotateCw,
-  Play
+  Play,
+  Sun,
+  Moon,
+  CheckCircle2,
+  AlertTriangle
 } from "lucide-react";
 import { ChartCard } from "./components/ChartCard";
 import { HistoryPage } from "./components/HistoryPage";
@@ -37,8 +41,35 @@ const STORAGE_KEYS = {
   WORK_SESSIONS: 'workSessions_v2'
 };
 
+type AppPage = "home" | "history" | "settings" | "calculator";
+
+interface NavItemProps {
+  id: AppPage;
+  activePage: AppPage;
+  label: string;
+  icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+  onSelect: (id: AppPage) => void;
+}
+
+const NavItem: React.FC<NavItemProps> = ({ id, activePage, label, icon: Icon, onSelect }) => {
+  const isActive = activePage === id;
+  return (
+    <button
+      onClick={() => onSelect(id)}
+      className={`flex flex-col items-center justify-center flex-1 py-2 px-1 rounded-2xl transition-colors duration-150 ${
+        isActive
+          ? "nm-nav-active font-semibold"
+          : "text-[var(--nm-text-muted)] hover:text-[var(--nm-text)]"
+      }`}
+    >
+      <Icon size={20} strokeWidth={isActive ? 2.25 : 1.75} />
+      <span className="text-[11px] leading-none mt-1">{label}</span>
+    </button>
+  );
+};
+
 const App: React.FC = () => {
-  const [page, setPage] = useState<"home" | "history" | "settings" | "calculator">("home");
+  const [page, setPage] = useState<AppPage>("home");
   const [isLoading, setIsLoading] = useState(true);
 
   // --- STATE MANAGEMENT ---
@@ -159,11 +190,13 @@ const App: React.FC = () => {
   }, [workSessions, isLoading]);
 
 
-  // --- TIMER ---
+  // --- TIMER (Runs only while a shift is active) ---
   useEffect(() => {
+    if (!isWorking) return;
+    setCurrentTime(new Date());
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [isWorking]);
 
   // --- THEME TOGGLE (Runtime updates) ---
   useLayoutEffect(() => {
@@ -176,7 +209,7 @@ const App: React.FC = () => {
     }
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', isDark ? '#0A1422' : '#E8EEF5');
+      metaTheme.setAttribute('content', isDark ? '#0B0F17' : '#F6F7F9');
     }
   }, [settings.theme, isLoading]);
 
@@ -415,32 +448,19 @@ const App: React.FC = () => {
     return `${hours}h ${String(minutes).padStart(2, '0')}m`;
   };
 
-  // --- RENDER HELPERS ---
-  const NavItem = ({ id, label, icon: Icon }: { id: typeof page; label: string; icon: any }) => {
-    const isActive = page === id;
-    return (
-      <button
-        onClick={() => setPage(id)}
-        className={`flex flex-col items-center justify-center flex-1 py-2.5 px-1 sm:px-2 rounded-[22px] transition-all duration-200 relative ${
-          isActive
-            ? "nm-nav-active font-black scale-105"
-            : "text-[var(--nm-text-muted)] hover:text-[var(--nm-text)] active:scale-95"
-        }`}
-      >
-        <Icon size={isActive ? 27 : 25} strokeWidth={isActive ? 2.5 : 2} />
-        <span className={`text-xs sm:text-[13px] tracking-tight mt-1 ${isActive ? "font-black" : "font-medium"}`}>
-          {label}
-        </span>
-      </button>
-    );
+  const formatElapsedTimer = (start: Date, now: Date) => {
+    const totalSec = Math.max(0, Math.floor((now.getTime() - start.getTime()) / 1000));
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
-  // Prevent render until loaded (Prevents Flash of White/Unstyled Content to some degree, or at least wrong theme)
+  // Prevent render until loaded (Prevents Flash of Unstyled Content / wrong theme)
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#0D1B2A] flex items-center justify-center">
-        {/* Simple Loading Spinner */}
-        <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+      <div className="min-h-screen bg-[var(--nm-bg)] flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
       </div>
     );
   }
@@ -463,23 +483,27 @@ const App: React.FC = () => {
   };
 
   return (
-    <div id="app-root" className="min-h-screen transition-colors duration-300 bg-[var(--nm-bg)]">
-      {/* Top Safe Area Status Bar Shield (Blocks scrolled content from overlapping iOS status bar/notch) */}
+    <div id="app-root" className="min-h-screen bg-[var(--nm-bg)]">
+      {/* Top Safe Area Status Bar Shield */}
       <div className="top-safe-area-shield" aria-hidden="true" />
 
-      <div className="max-w-[500px] mx-auto min-h-screen relative shadow-2xl overflow-hidden bg-[var(--nm-bg)]">
+      <div className="max-w-[480px] mx-auto min-h-screen relative">
 
-        <div className="relative z-10 flex flex-col h-full min-h-screen">
+        <div className="relative z-10 flex flex-col min-h-screen">
 
           {/* FLOATING TOAST NOTIFICATION */}
           {toastMessage && (
-            <div className="fixed top-14 left-4 right-4 z-[80] flex justify-center pointer-events-none animate-fade-in">
-              <div className={`max-w-[440px] w-full px-4 py-3 rounded-2xl shadow-2xl border text-xs font-bold flex items-center gap-2 ${
+            <div className="fixed top-12 left-4 right-4 z-[80] flex justify-center pointer-events-none animate-fade-in">
+              <div className={`max-w-[420px] w-full px-3.5 py-2.5 rounded-xl shadow-lg border text-xs font-medium flex items-center gap-2 ${
                 toastMessage.type === 'warning'
-                  ? 'bg-amber-600 border-amber-400 text-white'
-                  : 'bg-emerald-600 border-emerald-400 text-white'
+                  ? 'bg-amber-50 dark:bg-amber-950 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-100'
+                  : 'bg-emerald-50 dark:bg-emerald-950 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-100'
               }`}>
-                <span>{toastMessage.type === 'warning' ? '⚠️' : '✅'}</span>
+                {toastMessage.type === 'warning' ? (
+                  <AlertTriangle size={15} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                ) : (
+                  <CheckCircle2 size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                )}
                 <span>{toastMessage.text}</span>
               </div>
             </div>
@@ -488,241 +512,211 @@ const App: React.FC = () => {
           {/* MAIN CONTENT AREA */}
           <main className="flex-1 relative">
             {page === "home" && (
-              <div className="animate-fade-in">
-                {/* Neo-Skeuomorphic Header Deck */}
-                <header className="px-6 pt-16 sm:pt-20 header-safe-top pb-6 nm-card !rounded-t-none !rounded-b-[32px] border-t-0 -mx-1 relative z-20">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <h1 className="text-2xl sm:text-3xl font-black text-[var(--nm-text)] tracking-tight">
-                        Salut, {settings.userName || 'Florin'}! 👋
-                      </h1>
-                      <div className="nm-inset px-3 py-1 mt-2 inline-flex items-center gap-2">
-                        <span className="nm-led nm-led-green"></span>
-                        <p className="text-xs font-bold text-[var(--nm-text-muted)] capitalize">
-                          {new Date().toLocaleDateString("ro-RO", {
-                            weekday: "long",
-                            year: "numeric",
-                            month: "long",
-                            day: "numeric",
-                          })}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      onClick={handleHardRefresh}
-                      title="Reîmprospătează aplicația (Curăță Cache)"
-                      className="nm-btn-round"
-                    >
-                      <RotateCw size={18} />
-                    </button>
+              <div className="animate-fade-in px-4 pb-[104px] space-y-4">
+                {/* Clean Minimal Header */}
+                <header className="pt-4 header-safe-top pb-1 flex justify-between items-center gap-3">
+                  <div className="min-w-0">
+                    <h1 className="text-xl sm:text-2xl font-bold text-[var(--nm-text)] tracking-tight truncate">
+                      Salut, {settings.userName ? settings.userName.split(' ')[0] : 'Florin'}
+                    </h1>
+                    <p className="text-xs font-medium text-[var(--nm-text-muted)] capitalize mt-0.5">
+                      {new Date().toLocaleDateString("ro-RO", {
+                        weekday: "long",
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                      })}
+                    </p>
                   </div>
+                  <button
+                    onClick={handleHardRefresh}
+                    title="Reîmprospătează aplicația (Curăță Cache)"
+                    aria-label="Reîmprospătează aplicația"
+                    className="nm-btn-round shrink-0"
+                  >
+                    <RotateCw size={16} />
+                  </button>
                 </header>
 
-                {/* Content Container ending cleanly right above floating dock */}
-                <div className="px-5 pt-5 pb-[125px] space-y-4">
-
-                  {/* ROW 1: Monthly Stats (Normal & Overtime) */}
-                  <div className="grid grid-cols-2 gap-3.5">
-                    {/* Normal Hours */}
-                    <div className="nm-card p-4 sm:p-5 flex flex-col justify-between min-h-[125px] relative group">
-                      <div className="flex items-center justify-between">
-                        <div className="nm-inset-sm px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-sky-600 dark:text-sky-400">
-                          Ore Normale
-                        </div>
-                        <div className="nm-inset w-8 h-8 rounded-full flex items-center justify-center text-sky-600 dark:text-sky-400 shadow-inner">
-                          <Clock size={16} />
-                        </div>
+                {/* Active Live Shift Banner */}
+                {isWorking && startTime && (
+                  <div className="nm-card p-4 border-l-4 border-l-emerald-500 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="nm-led nm-led-green animate-pulse" />
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
+                          Tură activă
+                        </span>
                       </div>
-                      <div className="mt-3">
-                        <h3 className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-[var(--nm-text)]">
-                          {formatTime(currentMonthStats.totalNormal)}
-                        </h3>
-                        <p className="text-[10px] font-bold text-[var(--nm-text-muted)] uppercase tracking-wider mt-0.5">
-                          Luna Curentă
-                        </p>
-                      </div>
+                      <p className="text-2xl font-bold tabular-nums text-[var(--nm-text)] mt-0.5">
+                        {formatElapsedTimer(startTime, currentTime)}
+                      </p>
+                      <p className="text-xs text-[var(--nm-text-muted)] tabular-nums">
+                        De la {startTime.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })}
+                      </p>
                     </div>
+                    <button
+                      onClick={() => setShowStopConfirmation(true)}
+                      className="nm-power-btn-stop px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0"
+                    >
+                      <Square size={12} fill="currentColor" />
+                      <span>Oprește</span>
+                    </button>
+                  </div>
+                )}
 
-                    {/* Overtime Hours */}
-                    <div className="nm-card p-4 sm:p-5 flex flex-col justify-between min-h-[125px] relative group">
-                      <div className="flex items-center justify-between">
-                        <div className="nm-inset-sm px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-purple-600 dark:text-purple-400">
-                          Ore Suplim.
-                        </div>
-                        <div className="nm-inset w-8 h-8 rounded-full flex items-center justify-center text-purple-600 dark:text-purple-400 shadow-inner">
-                          <Zap size={16} />
-                        </div>
-                      </div>
-                      <div className="mt-3">
-                        <h3 className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-purple-600 dark:text-purple-400">
-                          {formatTime(currentMonthStats.totalOvertime)}
-                        </h3>
-                        <p className="text-[10px] font-bold text-[var(--nm-text-muted)] uppercase tracking-wider mt-0.5">
-                          Luna Curentă
-                        </p>
-                      </div>
+                {/* ROW 1: Monthly Stats (Normal & Overtime) */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="nm-card p-4 flex flex-col justify-between">
+                    <div className="flex items-center justify-between text-[var(--nm-text-muted)]">
+                      <span className="text-xs font-medium">Ore normale</span>
+                      <Clock size={15} className="text-blue-600 dark:text-blue-400" />
                     </div>
+                    <h3 className="text-2xl font-bold tabular-nums tracking-tight text-[var(--nm-text)] mt-2.5">
+                      {formatTime(currentMonthStats.totalNormal)}
+                    </h3>
+                    <p className="text-[11px] text-[var(--nm-text-muted)] mt-0.5">
+                      Luna curentă
+                    </p>
                   </div>
 
-                  {/* ROW 2: Tickets & Value (Wide Neumorphic Card) */}
-                  <div className="nm-card p-4 sm:p-5 flex justify-between items-center min-h-[85px]">
-                    {/* Left: Count */}
-                    <div>
-                      <div className="nm-inset-sm px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-teal-600 dark:text-teal-400 inline-block mb-1">
-                        Tichete Masă (L-V)
-                      </div>
-                      <h3 className="text-2xl font-black font-mono text-[var(--nm-text)] flex items-baseline gap-1.5">
-                        {currentMonthStats.ticketDaysCount}
-                        <span className="text-xs font-bold text-[var(--nm-text-muted)]">Tichete</span>
-                      </h3>
+                  <div className="nm-card p-4 flex flex-col justify-between">
+                    <div className="flex items-center justify-between text-[var(--nm-text-muted)]">
+                      <span className="text-xs font-medium">Ore suplim.</span>
+                      <Zap size={15} className="text-indigo-600 dark:text-indigo-400" />
                     </div>
+                    <h3 className="text-2xl font-bold tabular-nums tracking-tight text-indigo-600 dark:text-indigo-400 mt-2.5">
+                      {formatTime(currentMonthStats.totalOvertime)}
+                    </h3>
+                    <p className="text-[11px] text-[var(--nm-text-muted)] mt-0.5">
+                      Luna curentă
+                    </p>
+                  </div>
+                </div>
 
-                    {/* Right: Value */}
-                    <div className="text-right">
-                      <div className="nm-inset-sm px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-teal-600 dark:text-teal-400 inline-block mb-1">
-                        Valoare Totală
-                      </div>
-                      <h3 className="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 flex items-baseline justify-end gap-1.5">
-                        {currentMonthStats.ticketDaysCount * (settings.mealTicketValue || 22)}
-                        <span className="text-xs font-bold text-[var(--nm-text-muted)]">RON</span>
-                      </h3>
-                    </div>
+                {/* ROW 2: Meal Tickets */}
+                <div className="nm-card p-4 flex justify-between items-center">
+                  <div>
+                    <p className="text-xs font-medium text-[var(--nm-text-muted)]">
+                      Tichete masă (L–V)
+                    </p>
+                    <h3 className="text-xl font-bold tabular-nums text-[var(--nm-text)] mt-1 flex items-baseline gap-1">
+                      {currentMonthStats.ticketDaysCount}
+                      <span className="text-xs font-medium text-[var(--nm-text-muted)]">buc</span>
+                    </h3>
                   </div>
 
-                  {/* Schimburile Reale: Schimbul 1 (06:30-16:30) & Schimbul 2 (16:30 -> flexibil) */}
-                  <div className="nm-card p-5 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-black text-[var(--nm-text)] flex items-center gap-1.5 uppercase tracking-wider">
-                        <Zap size={15} className="text-amber-500" />
-                        <span>Înregistrează tura de azi:</span>
-                      </span>
-                      <div className="nm-inset-sm px-2.5 py-0.5 text-[10px] font-black uppercase text-[var(--nm-text-muted)]">
-                        2 Schimburi Fabrică
+                  <div className="text-right">
+                    <p className="text-xs font-medium text-[var(--nm-text-muted)]">
+                      Valoare totală
+                    </p>
+                    <h3 className="text-xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400 mt-1 flex items-baseline justify-end gap-1">
+                      {currentMonthStats.ticketDaysCount * (settings.mealTicketValue ?? 22)}
+                      <span className="text-xs font-medium text-[var(--nm-text-muted)]">RON</span>
+                    </h3>
+                  </div>
+                </div>
+
+                {/* Quick Shift Entry */}
+                <div className="nm-card p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-[var(--nm-text)]">
+                      Înregistrează tura de azi
+                    </h2>
+                    <span className="text-[11px] font-medium text-[var(--nm-text-muted)]">
+                      Acces rapid
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const s1 = SHIFT_PRESETS[0];
+                        const newSession = createSessionFromPreset(s1, new Date());
+                        if (handleManualAddSession(newSession)) {
+                          addNotification("Schimbul 1 (06:30 – 16:30) înregistrat.");
+                        }
+                      }}
+                      className="nm-shift-card p-3.5 flex flex-col justify-between gap-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <Sun size={18} className="text-amber-500" />
+                        <span className="text-[10px] font-medium text-[var(--nm-text-muted)]">8h + 1.5h</span>
                       </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                      {/* CARD SCHIMBUL 1 */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const s1 = SHIFT_PRESETS[0]; // Schimbul 1 (06:30 - 16:30)
-                          const newSession = createSessionFromPreset(s1, new Date());
-                          if (handleManualAddSession(newSession)) {
-                            addNotification("Schimbul 1 (06:30 – 16:30) înregistrat cu succes! (8h normă + 1.5h suplimentare)");
-                          }
-                        }}
-                        className="nm-shift-card p-4 flex flex-col justify-between group"
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-2xl drop-shadow-sm">🌅</span>
-                          <div className="nm-inset-sm px-2 py-0.5 flex items-center gap-1.5">
-                            <span className="nm-led nm-led-amber"></span>
-                            <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                              1-Click Rapid
-                            </span>
-                          </div>
-                        </div>
-
-                        <h4 className="text-base font-black text-[var(--nm-text)] group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                      <div>
+                        <h4 className="text-sm font-semibold text-[var(--nm-text)]">
                           Schimbul 1
                         </h4>
-
-                        <div className="nm-inset px-2.5 py-1.5 my-2 flex items-center justify-between">
-                          <span className="text-xs font-mono font-black text-amber-600 dark:text-amber-400">
-                            06:30 ➔ 16:30
-                          </span>
-                          <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400">
-                            8h + 1.5h
-                          </span>
-                        </div>
-
-                        <p className="text-[11px] text-[var(--nm-text-muted)] font-medium leading-relaxed">
-                          8h normă + 1.5h suplim. (pauză 30m inclusă)
+                        <p className="text-xs tabular-nums text-[var(--nm-text-muted)] mt-0.5">
+                          06:30 – 16:30
                         </p>
-                      </button>
+                      </div>
+                    </button>
 
-                      {/* CARD SCHIMBUL 2 */}
-                      <button
-                        type="button"
-                        onClick={() => setIsShift2ModalOpen(true)}
-                        className="nm-shift-card p-4 flex flex-col justify-between group"
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-2xl drop-shadow-sm">🌙</span>
-                          <div className="nm-inset-sm px-2 py-0.5 flex items-center gap-1.5">
-                            <span className="nm-led nm-led-indigo"></span>
-                            <span className="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                              Oră Flexibilă
-                            </span>
-                          </div>
-                        </div>
-
-                        <h4 className="text-base font-black text-[var(--nm-text)] group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                    <button
+                      type="button"
+                      onClick={() => setIsShift2ModalOpen(true)}
+                      className="nm-shift-card p-3.5 flex flex-col justify-between gap-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <Moon size={18} className="text-indigo-500" />
+                        <span className="text-[10px] font-medium text-[var(--nm-text-muted)]">Flexibil</span>
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-semibold text-[var(--nm-text)]">
                           Schimbul 2
                         </h4>
-
-                        <div className="nm-inset px-2.5 py-1.5 my-2 flex items-center justify-between">
-                          <span className="text-xs font-mono font-black text-indigo-600 dark:text-indigo-400">
-                            16:30 ➔ flexibil
-                          </span>
-                          <span className="text-[10px] font-bold text-indigo-500">
-                            Alege ora ➜
-                          </span>
-                        </div>
-
-                        <p className="text-[11px] text-[var(--nm-text-muted)] font-medium leading-relaxed">
-                          Alege când ai plecat (01:00, 02:00 etc.) ➜
+                        <p className="text-xs tabular-nums text-[var(--nm-text-muted)] mt-0.5">
+                          16:30 – plecare
                         </p>
-                      </button>
-                    </div>
-
-                    {/* Opțiuni suplimentare / pornire live Schimbul 2 */}
-                    <div className="pt-3 border-t border-[var(--nm-border)] flex flex-wrap items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={handleStartShift2Live}
-                        className="nm-btn py-1.5 px-3 rounded-xl text-xs font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5"
-                      >
-                        <span>▶️</span>
-                        <span>Pornește Schimbul 2 live (de la 16:30)</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const s1Scurt = SHIFT_PRESETS[1]; // Schimbul 1 scurt 06:30 - 15:00
-                          const newSession = createSessionFromPreset(s1Scurt, new Date());
-                          if (handleManualAddSession(newSession)) {
-                            addNotification("Schimbul 1 scurt (06:30 – 15:00) înregistrat cu succes! (8h normă)");
-                          }
-                        }}
-                        className="nm-btn py-1.5 px-3 rounded-xl text-xs font-bold text-[var(--nm-text-muted)] hover:text-[var(--nm-text)] flex items-center gap-1.5"
-                      >
-                        <span>☀️</span>
-                        <span>Sch. 1 scurt (06:30 - 15:00)</span>
-                      </button>
-                    </div>
+                      </div>
+                    </button>
                   </div>
 
-                  {/* ROW 3: Chart Card */}
-                  <ChartCard
-                    title={currentWeekInfo.title}
-                    subtitle={currentWeekInfo.subtitle}
-                    data={weeklyChartData}
-                    hasNoLimit={settings.hasNoLimit}
-                    onPrevWeek={() => setWeekOffset(w => w - 1)}
-                    onNextWeek={() => setWeekOffset(w => Math.min(0, w + 1))}
-                    isNextDisabled={weekOffset >= 0}
-                    isDark={settings.theme === 'dark'}
-                    weekTotals={{
-                      normal: currentWeekInfo.totalNormal,
-                      overtime: currentWeekInfo.totalOvertime,
-                      total: currentWeekInfo.totalHours,
-                    }}
-                  />
+                  <div className="pt-2 border-t border-[var(--nm-border)] flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleStartShift2Live}
+                      className="nm-btn py-1.5 px-3 rounded-lg text-xs font-medium text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5"
+                    >
+                      <Play size={12} fill="currentColor" />
+                      <span>Pornește Sch. 2 live</span>
+                    </button>
 
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const s1Scurt = SHIFT_PRESETS[1];
+                        const newSession = createSessionFromPreset(s1Scurt, new Date());
+                        if (handleManualAddSession(newSession)) {
+                          addNotification("Schimbul 1 scurt (06:30 – 15:00) înregistrat.");
+                        }
+                      }}
+                      className="nm-btn py-1.5 px-3 rounded-lg text-xs font-medium text-[var(--nm-text-muted)] hover:text-[var(--nm-text)] flex items-center gap-1.5"
+                    >
+                      <Sun size={12} />
+                      <span>Sch. 1 (8h)</span>
+                    </button>
+                  </div>
                 </div>
+
+                {/* ROW 3: Chart Card */}
+                <ChartCard
+                  title={currentWeekInfo.title}
+                  subtitle={currentWeekInfo.subtitle}
+                  data={weeklyChartData}
+                  hasNoLimit={settings.hasNoLimit}
+                  onPrevWeek={() => setWeekOffset(w => w - 1)}
+                  onNextWeek={() => setWeekOffset(w => Math.min(0, w + 1))}
+                  isNextDisabled={weekOffset >= 0}
+                  isDark={settings.theme === 'dark'}
+                  weekTotals={{
+                    normal: currentWeekInfo.totalNormal,
+                    overtime: currentWeekInfo.totalOvertime,
+                    total: currentWeekInfo.totalHours,
+                  }}
+                />
               </div>
             )}
 
@@ -754,56 +748,50 @@ const App: React.FC = () => {
             )}
           </main>
 
-          {/* BOTTOM NAVIGATION (Neo-Skeuomorphic Floating Dock - Enlarged another 20%, positioned 20px from bottom) */}
-          <div className="fixed left-0 right-0 z-50 flex justify-center w-full px-3 sm:px-4 pointer-events-none bottom-dock-fixed">
-            <div className="max-w-[520px] w-full pointer-events-auto nm-nav-dock">
-              <div className="flex items-center justify-between h-[85px] px-2.5 sm:px-3.5">
-                <NavItem id="home" label="Acasă" icon={Home} />
-                <NavItem id="history" label="Istoric" icon={History} />
+          {/* BOTTOM NAVIGATION (Compact Frosted Dock) */}
+          <nav className="fixed left-0 right-0 z-50 flex justify-center w-full px-3 pointer-events-none bottom-dock-fixed" aria-label="Navigare principală">
+            <div className="max-w-[460px] w-full pointer-events-auto nm-nav-dock">
+              <div className="flex items-center justify-between h-16 px-2 gap-1">
+                <NavItem id="home" activePage={page} label="Acasă" icon={Home} onSelect={setPage} />
+                <NavItem id="history" activePage={page} label="Istoric" icon={History} onSelect={setPage} />
 
-                {/* Master START / STOP Action Squircle Button */}
                 <button
                   id="navbar-start-stop-btn"
                   onClick={handleStartStop}
-                  title={isWorking ? "Oprește tura de muncă (STOP MUNCĂ)" : "Pornește tura de muncă (START MUNCĂ)"}
-                  className={`
-                    flex flex-col items-center justify-center
-                    w-[68px] h-[68px] sm:w-[72px] sm:h-[72px]
-                    rounded-[22px] sm:rounded-[24px] shrink-0 mx-1 sm:mx-2
-                    transition-all duration-200 shadow-lg active:scale-95
-                    ${isWorking ? 'nm-power-btn-stop animate-pulse' : 'nm-power-btn-start'}
-                  `}
+                  title={isWorking ? "Oprește tura de muncă" : "Pornește tura de muncă"}
+                  aria-label={isWorking ? "Oprește tura de muncă" : "Pornește tura de muncă"}
+                  className={`flex items-center justify-center w-12 h-12 rounded-2xl shrink-0 mx-1 shadow-sm ${
+                    isWorking ? 'nm-power-btn-stop' : 'nm-power-btn-start'
+                  }`}
                 >
                   {isWorking ? (
-                    <Square fill="currentColor" size={20} className="shrink-0 text-white" />
+                    <Square fill="currentColor" size={16} />
                   ) : (
-                    <Play fill="currentColor" size={22} className="shrink-0 text-white ml-0.5" />
+                    <Play fill="currentColor" size={18} className="ml-0.5" />
                   )}
-                  <span className="text-[10px] sm:text-[11px] font-black tracking-wider uppercase text-white mt-1 leading-none text-center">
-                    {isWorking ? "STOP" : "START"}
-                  </span>
-                  <span className="text-[8px] font-black uppercase text-white/90 tracking-tight leading-none mt-0.5">
-                    MUNCĂ
-                  </span>
                 </button>
 
-                <NavItem id="calculator" label="Calcul" icon={Calculator} />
-                <NavItem id="settings" label="Setări" icon={SettingsIcon} />
+                <NavItem id="calculator" activePage={page} label="Calcul" icon={Calculator} onSelect={setPage} />
+                <NavItem id="settings" activePage={page} label="Setări" icon={SettingsIcon} onSelect={setPage} />
               </div>
             </div>
-          </div>
+          </nav>
 
           {/* CONFIRMATION MODAL */}
           {showStopConfirmation && (
-            <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 modal-safe-inset bg-black/60 backdrop-blur-sm animate-fade-in overflow-y-auto">
-              <div className="bg-white dark:bg-zinc-900 rounded-3xl p-6 w-full max-w-sm shadow-2xl scale-100">
-                <h3 className="text-xl font-bold mb-2 text-center text-gray-900 dark:text-white">Oprești sesiunea?</h3>
-                <p className="text-center text-gray-500 mb-6">Ai lucrat {formatTime((new Date().getTime() - (startTime?.getTime() || 0)) / 3600000)}.</p>
+            <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 modal-safe-inset bg-black/50 backdrop-blur-sm animate-fade-in overflow-y-auto">
+              <div className="nm-card p-6 w-full max-w-sm shadow-xl space-y-5">
+                <div className="text-center">
+                  <h3 className="text-lg font-bold text-[var(--nm-text)]">Oprești sesiunea?</h3>
+                  <p className="text-sm text-[var(--nm-text-muted)] mt-1 tabular-nums">
+                    Durată lucrată: {formatTime((new Date().getTime() - (startTime?.getTime() || 0)) / 3600000)}
+                  </p>
+                </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <button onClick={() => setShowStopConfirmation(false)} className="py-3 px-4 rounded-xl font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors">
+                  <button onClick={() => setShowStopConfirmation(false)} className="nm-btn py-2.5 px-4 rounded-xl text-sm font-medium">
                     Anulează
                   </button>
-                  <button onClick={confirmStop} className="py-3 px-4 rounded-xl font-bold text-white bg-red-500 hover:bg-red-600 shadow-lg shadow-red-500/30 transition-all">
+                  <button onClick={confirmStop} className="nm-power-btn-stop py-2.5 px-4 rounded-xl text-sm font-semibold">
                     Oprește
                   </button>
                 </div>

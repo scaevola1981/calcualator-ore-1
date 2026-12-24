@@ -215,7 +215,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
               <div className="nm-inset-sm p-3">
                 <span className="text-[10px] font-black uppercase text-green-500 block">Concediu Odihnă</span>
                 <span className="text-xl font-black text-green-600 dark:text-green-400">{report.totals.totalCODays} zile</span>
-                <span className="text-[10px] text-[var(--nm-text-muted)] block">🏖️ {report.totals.totalCODays * 8}h normate</span>
+                <span className="text-[10px] text-[var(--nm-text-muted)] block">{report.totals.totalCODays * 8}h normate</span>
               </div>
             )}
 
@@ -223,7 +223,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
               <div className="nm-inset-sm p-3">
                 <span className="text-[10px] font-black uppercase text-amber-500 block">Concediu Medical</span>
                 <span className="text-xl font-black text-amber-600 dark:text-amber-400">{report.totals.totalCMDays} zile</span>
-                <span className="text-[10px] text-[var(--nm-text-muted)] block">🏥 indemnizație CM</span>
+                <span className="text-[10px] text-[var(--nm-text-muted)] block">indemnizație CM</span>
               </div>
             )}
           </div>

@@ -35,60 +35,53 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [pendingImportContent, setPendingImportContent] = useState<string | null>(null);
 
   return (
-    <div className="space-y-6 animate-fade-in pb-[125px] px-4">
-      {/* HEADER NEO-SKEUOMORPHIC */}
-      <header className="px-6 pt-16 sm:pt-20 header-safe-top pb-6 nm-card !rounded-t-none !rounded-b-[32px] border-t-0 -mx-4 relative z-20">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-[var(--nm-text)] tracking-tight flex items-center gap-2">
-              Setări ⚙️
-            </h1>
-            <div className="nm-inset px-3 py-1 mt-2 inline-flex items-center gap-2">
-              <span className="nm-led nm-led-indigo"></span>
-              <p className="text-xs font-bold text-[var(--nm-text-muted)]">
-                Personalizare Salariu, Beneficii & Siguranță
-              </p>
-            </div>
-          </div>
-        </div>
+    <div className="space-y-4 animate-fade-in px-4 pb-[104px]">
+      {/* Clean Minimal Header */}
+      <header className="pt-4 header-safe-top pb-1">
+        <h1 className="text-xl sm:text-2xl font-bold text-[var(--nm-text)] tracking-tight">
+          Setări
+        </h1>
+        <p className="text-xs font-medium text-[var(--nm-text-muted)] mt-0.5">
+          Aspect, salarizare și date de backup
+        </p>
       </header>
 
       {/* 1. CONFIGURARE ASPECT (THEME) */}
-      <div className="nm-card p-6">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="nm-card p-5">
+        <div className="flex justify-between items-center gap-3">
           <div className="flex items-center gap-3">
-            <div className="p-3 rounded-2xl nm-inset text-amber-500 shadow-inner">
-              {settings.theme === 'dark' ? <Moon className="w-6 h-6" /> : <Sun className="w-6 h-6" />}
+            <div className="w-10 h-10 rounded-xl nm-inset flex items-center justify-center text-amber-500">
+              {settings.theme === 'dark' ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
             </div>
             <div>
-              <h3 className="text-sm font-black text-[var(--nm-text)]">Tematică Aplicație</h3>
+              <h3 className="text-sm font-semibold text-[var(--nm-text)]">Aspect</h3>
               <p className="text-xs text-[var(--nm-text-muted)]">
-                {settings.theme === 'dark' ? 'Mod Întunecat (Dark Neo-Skeuomorphic)' : 'Mod Luminos (Light Neo-Skeuomorphic)'}
+                {settings.theme === 'dark' ? 'Mod întunecat' : 'Mod luminos'}
               </p>
             </div>
           </div>
 
-          <div className="nm-inset p-1.5 rounded-2xl flex items-center w-full sm:w-auto">
+          <div className="nm-inset p-1 flex items-center">
             <button
               onClick={() => onSettingsChange({ ...settings, theme: 'light' })}
-              className={`flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
                 settings.theme === 'light'
-                  ? 'nm-card-sm text-amber-600 font-black scale-100 shadow-sm'
+                  ? 'bg-[var(--nm-surface)] text-[var(--nm-text)] shadow-sm'
                   : 'text-[var(--nm-text-muted)] hover:text-[var(--nm-text)]'
               }`}
             >
-              <Sun size={14} />
+              <Sun size={13} />
               <span>Light</span>
             </button>
             <button
               onClick={() => onSettingsChange({ ...settings, theme: 'dark' })}
-              className={`flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
                 settings.theme === 'dark'
-                  ? 'nm-card-sm text-blue-500 font-black scale-100 shadow-sm'
+                  ? 'bg-[var(--nm-surface)] text-[var(--nm-text)] shadow-sm'
                   : 'text-[var(--nm-text-muted)] hover:text-[var(--nm-text)]'
               }`}
             >
-              <Moon size={14} />
+              <Moon size={13} />
               <span>Dark</span>
             </button>
           </div>
@@ -288,13 +281,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
           <button
             type="button"
+            role="switch"
+            aria-checked={settings.smartAlertsEnabled ?? true}
+            aria-label="Activează alertele inteligente la 8 și 12 ore"
             onClick={() => onSettingsChange({ ...settings, smartAlertsEnabled: !(settings.smartAlertsEnabled ?? true) })}
-            className={`w-14 h-8 flex items-center rounded-full p-1 transition-all nm-inset shrink-0 ${
-              (settings.smartAlertsEnabled ?? true) ? 'justify-end' : 'justify-start'
+            className={`relative w-11 h-6 rounded-full transition-colors duration-200 shrink-0 ${
+              (settings.smartAlertsEnabled ?? true) ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
             }`}
           >
-            <div className={`w-6 h-6 rounded-full nm-card-sm transition-transform ${
-              (settings.smartAlertsEnabled ?? true) ? 'bg-blue-600' : 'bg-gray-400'
+            <span className={`block w-5 h-5 rounded-full bg-white shadow-sm transform transition-transform duration-200 ${
+              (settings.smartAlertsEnabled ?? true) ? 'translate-x-[22px]' : 'translate-x-[2px]'
             }`} />
           </button>
         </div>

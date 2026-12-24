@@ -11,8 +11,11 @@ import {
   Trash2,
   Pencil,
   FileSpreadsheet,
-  Zap,
   Check,
+  Sun,
+  Moon,
+  CheckCircle2,
+  AlertTriangle,
 } from "lucide-react";
 import {
   calculateDailyBreakdown,
@@ -423,100 +426,86 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   const preview = getPreviewDuration();
 
   return (
-    <div className="space-y-4 animate-fade-in pb-[125px]">
-      {/* HEADER */}
-      <header className="px-6 pt-16 sm:pt-20 header-safe-top pb-6 mb-4 relative nm-card !rounded-t-none !rounded-b-[32px] border-t-0 -mx-4 z-20">
-        <h1 className="text-3xl font-black mb-1 tracking-tight text-[var(--nm-text)]">
+    <div className="space-y-4 animate-fade-in px-4 pb-[104px]">
+      {/* Clean Minimal Header */}
+      <header className="pt-4 header-safe-top pb-1">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--nm-text)]">
           Istoric
         </h1>
-        <div className="nm-inset px-3 py-1 mt-2 inline-flex items-center gap-2">
-          <span className="nm-led nm-led-indigo"></span>
-          <p className="text-xs font-bold text-[var(--nm-text-muted)]">
-            {settings.userName || 'Florin'}, O zi bună începe cu o cafea și un plan bun. 📝
-          </p>
-        </div>
+        <p className="text-xs font-medium text-[var(--nm-text-muted)] mt-0.5">
+          Calendar și pontaj zilnic
+        </p>
       </header>
 
-      {/* 1. Grand Summary Card (Neo-Skeuomorphic Deck) */}
-      <div className="nm-card p-6 mx-2 mb-4 relative overflow-hidden transition-all duration-300 z-20">
-        <div className="flex items-center justify-between mb-4 relative z-10">
-          <div className="flex items-center gap-3">
-            <div className="nm-inset w-11 h-11 rounded-2xl flex items-center justify-center text-sky-600 dark:text-sky-400">
-              <BookOpen className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="nm-inset-sm px-2.5 py-0.5 inline-block text-[10px] font-black uppercase tracking-wider text-sky-600 dark:text-sky-400 mb-0.5">
-                Pontaj Fabrică
-              </div>
-              <h2 className="text-lg font-black text-[var(--nm-text)] tracking-wide">
-                {hasActiveFilters ? "Total (Filtrat)" : "Total General"}
-              </h2>
-            </div>
+      {/* 1. Grand Summary Card */}
+      <div className="nm-card p-4 sm:p-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="nm-inset w-10 h-10 rounded-xl flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+            <BookOpen className="w-5 h-5" />
           </div>
-          <button
-            onClick={() => setShowReportModal(true)}
-            className="nm-btn flex items-center gap-2 px-3.5 py-2 rounded-2xl text-xs font-black text-sky-600 dark:text-sky-400 active:scale-95"
-            title="Deschide Foaia Oficială de Pontaj (PDF / Excel)"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>Raport Pontaj</span>
-          </button>
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-[var(--nm-text-muted)]">
+              {hasActiveFilters ? "Total filtrat" : "Total înregistrat"}
+            </p>
+            <p className="text-xl font-bold tabular-nums text-[var(--nm-text)]">
+              {formatHoursMinutes(grandTotals.total)}
+            </p>
+          </div>
         </div>
-
-        <div className="text-center p-3.5 nm-inset relative z-10 rounded-2xl">
-          <p className="text-4xl font-black font-mono tracking-tight text-[var(--nm-text)]">
-            {formatHoursMinutes(grandTotals.total)}
-          </p>
-          <p className="text-[10px] font-bold text-[var(--nm-text-muted)] mt-1 uppercase tracking-wider">Total Ore Lucrate</p>
-        </div>
+        <button
+          onClick={() => setShowReportModal(true)}
+          className="nm-btn flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-blue-600 dark:text-blue-400 shrink-0"
+          title="Deschide Foaia Oficială de Pontaj (PDF / Excel)"
+        >
+          <FileSpreadsheet className="w-4 h-4" />
+          <span>Raport</span>
+        </button>
       </div>
 
-      {/* 2. Calendar (Neo-Skeuomorphic Console) */}
-      <div className="nm-card p-5 sm:p-6 mx-2 transition-all duration-300 relative overflow-hidden z-10">
+      {/* 2. Calendar */}
+      <div className="nm-card p-4 sm:p-5">
 
         {/* Navigation */}
-        <div className="flex items-center justify-between mb-4 relative z-10">
+        <div className="flex items-center justify-between mb-4">
           <button
             onClick={handlePrevMonth}
-            className="nm-btn-round !w-10 !h-10 text-[var(--nm-text)]"
+            className="nm-btn-round !w-8 !h-8"
             aria-label="Luna anterioară"
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft className="w-4 h-4" />
           </button>
 
-          <div className="nm-inset-sm px-4 py-1.5">
-            <h3 className="font-black text-base sm:text-lg text-[var(--nm-text)] capitalize tracking-wide">
-              {getMonthName(currentMonth)}
-            </h3>
-          </div>
+          <h3 className="font-semibold text-sm sm:text-base text-[var(--nm-text)] capitalize">
+            {getMonthName(currentMonth)}
+          </h3>
 
           <button
             onClick={handleNextMonth}
-            className="nm-btn-round !w-10 !h-10 text-[var(--nm-text)]"
+            className="nm-btn-round !w-8 !h-8"
             aria-label="Luna următoare"
           >
-            <ChevronRight className="w-5 h-5" />
+            <ChevronRight className="w-4 h-4" />
           </button>
         </div>
 
 
         {/* Grid */}
         <div className="relative z-10">
-          <div className="grid grid-cols-7 mb-3">
+          <div className="grid grid-cols-7 mb-2">
             {weekDays.map((day, index) => (
               <div
                 key={`${day}-${index}`}
-                className="h-8 flex items-center justify-center text-xs font-bold text-gray-400 dark:text-gray-400 uppercase tracking-wider"
+                className="h-7 flex items-center justify-center text-[11px] font-medium text-[var(--nm-text-muted)]"
               >
                 {day}
               </div>
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-2">
+          <div className="grid grid-cols-7 gap-1.5">
             {calendarDays.map((date, index) => {
               if (!date)
-                return <div key={`empty-${index}`} className="h-10 sm:h-12" />;
+                return <div key={`empty-${index}`} className="h-10 sm:h-11" />;
 
               const isSelected = areDatesEqual(date, selectedDate);
               const isToday = areDatesEqual(date, new Date());
@@ -525,53 +514,47 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
               const isHoliday = settings.legalHolidays?.includes(dateKey);
               const specialDay = specialDaysMap.get(dateKey);
 
-              let dayClasses = "text-gray-700 dark:text-white hover:bg-gray-100 dark:hover:bg-white/10"; // Default
+              let dayClasses = "text-[var(--nm-text)] hover:bg-[var(--nm-inset-bg)]";
 
               if (hasData) {
-                dayClasses = "bg-[#FF3B30] text-white shadow-md shadow-red-500/20 border border-red-500/50 relative overflow-hidden";
+                dayClasses = "bg-blue-600 text-white font-semibold";
               } else if (specialDay?.type === 'CO') {
-                dayClasses = "bg-emerald-600 text-white shadow-md shadow-emerald-600/30 border border-emerald-400/80 font-black";
+                dayClasses = "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold";
               } else if (specialDay?.type === 'CM') {
-                dayClasses = "bg-amber-600 text-white shadow-md shadow-amber-600/30 border border-amber-400/80 font-black";
-              } else if (specialDay?.type === 'RECUPERARE') {
-                dayClasses = "bg-sky-600 text-white shadow-md shadow-sky-600/30 border border-sky-400/80 font-black";
-              } else if (isSelected) {
-                dayClasses = "bg-[#2ECC71] text-white shadow-md shadow-emerald-500/20 scale-105 rounded-xl ring-2 ring-emerald-400/40";
+                dayClasses = "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-semibold";
+              } else if (specialDay?.type === 'RECUPERARE' || specialDay?.type === 'LIBER_PLATIT') {
+                dayClasses = "bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 font-semibold";
               } else if (isToday) {
-                dayClasses = "bg-blue-50 dark:bg-sky-950/60 text-blue-600 dark:text-sky-300 border-2 border-blue-500 dark:border-sky-400 font-black shadow-sm";
+                dayClasses = "bg-[var(--nm-inset-bg)] text-blue-600 dark:text-blue-400 font-semibold border border-blue-500/40";
               } else if (isHoliday) {
-                dayClasses = "bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 border-2 border-amber-400/60 shadow-sm";
+                dayClasses = "bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200";
               }
+
+              const selectedRing = isSelected
+                ? "ring-2 ring-blue-500 ring-offset-2 ring-offset-[var(--nm-surface)]"
+                : "";
 
               return (
                 <button
                   key={index}
                   onClick={() => setSelectedDate(date)}
-                  className={`
-                      relative h-10 sm:h-12 rounded-xl flex flex-col items-center justify-center text-sm font-bold transition-all duration-200
-                      ${dayClasses}
-                  `}
-                  title={specialDay ? `${specialDay.type}: ${dateKey}` : isHoliday ? "Sărbătoare Legală în România 🇷🇴" : undefined}
+                  className={`relative h-10 sm:h-11 rounded-xl flex flex-col items-center justify-center text-sm tabular-nums transition-all duration-150 ${dayClasses} ${selectedRing}`}
+                  title={specialDay ? `${specialDay.type}: ${dateKey}` : isHoliday ? "Sărbătoare legală" : undefined}
                 >
-                  <span className="relative z-10">{date.getDate()}</span>
+                  <span>{date.getDate()}</span>
                   {hasData && (
-                    <div className="w-1.5 h-1.5 bg-white rounded-full absolute bottom-1.5 shadow-sm"></div>
+                    <span className="w-1 h-1 bg-white/80 rounded-full absolute bottom-1.5" />
                   )}
                   {specialDay && !hasData && (
-                    <span className="text-[7px] font-black absolute top-0.5 left-1 tracking-tighter opacity-90 uppercase">
-                      {specialDay.type}
+                    <span className="text-[8px] font-bold uppercase leading-none mt-0.5 opacity-80">
+                      {specialDay.type === 'LIBER_PLATIT' ? 'LP' : specialDay.type === 'RECUPERARE' ? 'REC' : specialDay.type}
                     </span>
                   )}
                   {isHoliday && (
-                    <>
-                      <span className="text-[9px] absolute top-0.5 right-0.5" title="Sărbătoare Legală">🇷🇴</span>
-                      {/* Marcaj Tricolor Românesc */}
-                      <div className="absolute bottom-0 inset-x-1.5 h-1 rounded-full flex overflow-hidden shadow-sm" title="Tricolor Românesc 🇷🇴">
-                        <span className="w-1/3 bg-[#002B7F]"></span>
-                        <span className="w-1/3 bg-[#FCD116]"></span>
-                        <span className="w-1/3 bg-[#CE1126]"></span>
-                      </div>
-                    </>
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full absolute top-1.5 right-1.5 ${hasData ? 'bg-amber-300' : 'bg-amber-500'}`}
+                      aria-hidden="true"
+                    />
                   )}
                 </button>
               );
@@ -582,11 +565,11 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
 
       {/* 3. Selected Day Details Card - Only shows when a date is selected */}
       {selectedDate && (
-        <div className="nm-card mx-2 mt-4 p-5 relative z-20 space-y-4 animate-slide-up">
-          <div className="border-b border-[var(--nm-border)] pb-3 flex justify-between items-center">
+        <div className="nm-card p-4 sm:p-5 space-y-4 animate-fade-in">
+          <div className="border-b border-[var(--nm-border)] pb-3 flex justify-between items-center gap-2">
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-base sm:text-lg font-black text-[var(--nm-text)] capitalize">
+                <h3 className="text-base font-semibold text-[var(--nm-text)] capitalize">
                   {selectedDate.toLocaleDateString("ro-RO", {
                     weekday: "long",
                     day: "numeric",
@@ -594,161 +577,142 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                   })}
                 </h3>
                 {selectedSpecialDay && (
-                  <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
+                  <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md ${
                     selectedSpecialDay.type === 'CO'
-                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700'
+                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
                       : selectedSpecialDay.type === 'CM'
-                      ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700'
-                      : 'bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border border-sky-300 dark:border-sky-700'
+                      ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                      : 'bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300'
                   }`}>
-                    {selectedSpecialDay.type === 'CO' ? '🏖️ Concediu Odihnă' : selectedSpecialDay.type === 'CM' ? '🏥 Concediu Medical' : '🔄 Recuperare'}
+                    {selectedSpecialDay.type === 'CO' ? 'Concediu Odihnă' : selectedSpecialDay.type === 'CM' ? 'Concediu Medical' : selectedSpecialDay.type === 'LIBER_PLATIT' ? 'Liber Plătit' : 'Recuperare'}
                   </span>
                 )}
               </div>
             </div>
             {selectedDaySummary && (
-              <div className="nm-inset-sm px-3 py-1 text-right">
-                <p className="text-[9px] text-[var(--nm-text-muted)] font-bold uppercase tracking-wider">Total</p>
-                <p className="text-base font-black font-mono text-[var(--nm-text)]">
+              <div className="text-right shrink-0">
+                <p className="text-[10px] text-[var(--nm-text-muted)] font-medium">Total</p>
+                <p className="text-sm font-bold tabular-nums text-[var(--nm-text)]">
                   {formatHoursMinutes(selectedDaySummary.totalHours)}
                 </p>
               </div>
             )}
           </div>
 
-          <div className="pt-4 space-y-4">
+          <div className="space-y-4">
             {actionNotice && (
-              <div className={`p-3 rounded-2xl text-xs font-bold flex items-center gap-2 ${
+              <div className={`p-3 rounded-xl text-xs font-medium flex items-center gap-2 border ${
                 actionNotice.type === 'warning'
-                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700'
-                  : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700'
+                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800'
+                  : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800'
               }`}>
-                <span>{actionNotice.type === 'warning' ? '⚠️' : '✅'}</span>
+                {actionNotice.type === 'warning' ? (
+                  <AlertTriangle size={14} className="shrink-0" />
+                ) : (
+                  <CheckCircle2 size={14} className="shrink-0" />
+                )}
                 <span>{actionNotice.text}</span>
               </div>
             )}
 
-            {/* 1. SECȚIUNE MARCARE ZI SPECIALĂ: CO, CM, REC */}
-            {/* 1. SECȚIUNE MARCARE ZI SPECIALĂ: CO, CM, REC */}
-            <div className="nm-card-sm p-4 space-y-2.5">
-              <span className="text-[11px] font-black text-[var(--nm-text-muted)] uppercase tracking-wider block">
-                Marchează Ziua în Pontaj:
+            {/* 1. Marcare zi specială */}
+            <div className="space-y-2">
+              <span className="text-xs font-medium text-[var(--nm-text-muted)] block">
+                Marchează ziua
               </span>
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => handleToggleSpecialDay('CO')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 active:scale-95 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 border ${
                     selectedSpecialDay?.type === 'CO'
-                      ? 'nm-card-sm text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 shadow-sm'
-                      : 'nm-btn text-[var(--nm-text-muted)] hover:text-[var(--nm-text)]'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                      : 'nm-btn text-[var(--nm-text-muted)]'
                   }`}
                 >
-                  <span>🏖️</span>
-                  <span>Concediu Odihnă (CO)</span>
-                  {selectedSpecialDay?.type === 'CO' && <Check size={14} />}
+                  <span>Concediu Odihnă</span>
+                  {selectedSpecialDay?.type === 'CO' && <Check size={13} />}
                 </button>
 
                 <button
                   onClick={() => handleToggleSpecialDay('CM')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 active:scale-95 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 border ${
                     selectedSpecialDay?.type === 'CM'
-                      ? 'nm-card-sm text-amber-600 dark:text-amber-400 border border-amber-500/40 shadow-sm'
-                      : 'nm-btn text-[var(--nm-text-muted)] hover:text-[var(--nm-text)]'
+                      ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                      : 'nm-btn text-[var(--nm-text-muted)]'
                   }`}
                 >
-                  <span>🏥</span>
-                  <span>Concediu Medical (CM)</span>
-                  {selectedSpecialDay?.type === 'CM' && <Check size={14} />}
+                  <span>Concediu Medical</span>
+                  {selectedSpecialDay?.type === 'CM' && <Check size={13} />}
                 </button>
 
                 <button
                   onClick={() => handleToggleSpecialDay('RECUPERARE')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 active:scale-95 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 border ${
                     selectedSpecialDay?.type === 'RECUPERARE'
-                      ? 'nm-card-sm text-sky-600 dark:text-sky-400 border border-sky-500/40 shadow-sm'
-                      : 'nm-btn text-[var(--nm-text-muted)] hover:text-[var(--nm-text)]'
+                      ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-700'
+                      : 'nm-btn text-[var(--nm-text-muted)]'
                   }`}
                 >
-                  <span>🔄</span>
                   <span>Recuperare</span>
-                  {selectedSpecialDay?.type === 'RECUPERARE' && <Check size={14} />}
+                  {selectedSpecialDay?.type === 'RECUPERARE' && <Check size={13} />}
                 </button>
               </div>
             </div>
 
-            {/* 2. SECȚIUNE SCHIMBURI: SCHIMBUL 1 & SCHIMBUL 2 */}
-            <div className="nm-card-sm p-4 space-y-3 border-l-4 border-l-indigo-500">
-              <span className="text-[11px] font-black text-indigo-500 uppercase tracking-wider block flex items-center gap-1.5">
-                <Zap size={14} className="text-amber-500" />
-                <span>Înregistrează Tură pentru această zi:</span>
+            {/* 2. Adăugare rapidă schimb */}
+            <div className="space-y-2 pt-2 border-t border-[var(--nm-border)]">
+              <span className="text-xs font-medium text-[var(--nm-text-muted)] block">
+                Adaugă schimb rapid
               </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* SCHIMBUL 1 */}
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
                     if (selectedDate) {
-                      const s1 = SHIFT_PRESETS[0];
-                      handleApplyPreset(s1);
+                      handleApplyPreset(SHIFT_PRESETS[0]);
                     }
                   }}
-                  className="nm-shift-card !p-4 !rounded-2xl text-left transition-all active:scale-95 group"
+                  className="nm-shift-card p-3 flex flex-col gap-1"
                 >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xl">🌅</span>
-                    <span className="nm-inset-sm px-2 py-0.5 text-[9px] font-black uppercase text-amber-500 flex items-center gap-1">
-                      <span className="nm-led nm-led-amber !w-1.5 !h-1.5"></span>
-                      1-Click
-                    </span>
+                  <div className="flex items-center justify-between">
+                    <Sun size={16} className="text-amber-500" />
+                    <span className="text-[10px] text-[var(--nm-text-muted)]">8h + 1.5h</span>
                   </div>
-                  <span className="text-xs font-black text-[var(--nm-text)] group-hover:text-amber-500 block">
-                    Schimbul 1 (06:30 – 16:30)
-                  </span>
-                  <span className="text-[10px] text-[var(--nm-text-muted)] block mt-0.5">
-                    8h normă + 1.5h suplimentare
-                  </span>
+                  <span className="text-xs font-semibold text-[var(--nm-text)]">Schimbul 1</span>
+                  <span className="text-[11px] tabular-nums text-[var(--nm-text-muted)]">06:30 – 16:30</span>
                 </button>
 
-                {/* SCHIMBUL 2 */}
                 <button
                   type="button"
                   onClick={() => setShowShift2Modal(true)}
-                  className="nm-shift-card !p-4 !rounded-2xl text-left transition-all active:scale-95 group"
+                  className="nm-shift-card p-3 flex flex-col gap-1"
                 >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xl">🌙</span>
-                    <span className="nm-inset-sm px-2 py-0.5 text-[9px] font-black uppercase text-indigo-500 flex items-center gap-1">
-                      <span className="nm-led nm-led-indigo !w-1.5 !h-1.5"></span>
-                      Flexibil
-                    </span>
+                  <div className="flex items-center justify-between">
+                    <Moon size={16} className="text-indigo-500" />
+                    <span className="text-[10px] text-[var(--nm-text-muted)]">Flexibil</span>
                   </div>
-                  <span className="text-xs font-black text-[var(--nm-text)] group-hover:text-indigo-500 block">
-                    Schimbul 2 (16:30 ➔ plecare)
-                  </span>
-                  <span className="text-[10px] text-[var(--nm-text-muted)] block mt-0.5">
-                    Alege ora când ai plecat ➜
-                  </span>
+                  <span className="text-xs font-semibold text-[var(--nm-text)]">Schimbul 2</span>
+                  <span className="text-[11px] tabular-nums text-[var(--nm-text-muted)]">16:30 – plecare</span>
                 </button>
               </div>
 
-              {/* Opțiune Sch. 1 scurt */}
-              <div className="text-right pt-1">
+              <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={() => {
                     if (selectedDate) {
-                      const s1Scurt = SHIFT_PRESETS[1];
-                      handleApplyPreset(s1Scurt);
+                      handleApplyPreset(SHIFT_PRESETS[1]);
                     }
                   }}
-                  className="text-[11px] font-bold text-[var(--nm-text-muted)] hover:text-[var(--nm-text)] hover:underline inline-flex items-center gap-1"
+                  className="text-[11px] font-medium text-[var(--nm-text-muted)] hover:text-[var(--nm-text)] hover:underline inline-flex items-center gap-1"
                 >
-                  <span>☀️ Schimbul 1 fără suplimentare (06:30 – 15:00)</span>
+                  <Sun size={11} />
+                  <span>Schimbul 1 scurt (06:30 – 15:00)</span>
                 </button>
               </div>
             </div>
 
-            {/* 3. BUTON ADĂUGARE MANUALĂ CU ORE PERSONALIZATE */}
+            {/* 3. Adăugare manuală */}
             <button
               onClick={() => {
                 setEditingSessionId(null);
@@ -759,10 +723,10 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                 setEndMinute("00");
                 setShowAddModal(true);
               }}
-              className="nm-power-btn-start w-full py-3.5 rounded-2xl font-black text-sm flex items-center justify-center gap-2"
+              className="nm-power-btn-start w-full py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-1.5"
             >
-              <Plus className="w-5 h-5" />
-              <span>Adaugă Sesiune Manual (Ore Personalizate)</span>
+              <Plus className="w-4 h-4" />
+              <span>Adaugă sesiune manual</span>
             </button>
             {selectedDaySummary ? (
               <div className="space-y-4">
@@ -806,8 +770,8 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                                 Sesiunea {index + 1}
                               </div>
                               {isOvernight && (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                                  🌙 Tură de noapte (+1 zi)
+                                <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300">
+                                  Noapte (+1 zi)
                                 </span>
                               )}
                             </div>
@@ -898,16 +862,16 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                 </button>
               </div>
 
-              <div className="nm-inset p-3 rounded-2xl mb-4 text-center">
-                <p className="text-sm text-[var(--nm-text)] font-bold">
-                  📅 {selectedDate?.toLocaleDateString("ro-RO", { weekday: 'long', day: 'numeric', month: 'long' })}
+              <div className="nm-inset p-2.5 mb-4 text-center">
+                <p className="text-xs text-[var(--nm-text)] font-medium capitalize">
+                  {selectedDate?.toLocaleDateString("ro-RO", { weekday: 'long', day: 'numeric', month: 'long' })}
                 </p>
               </div>
 
               {/* Preseturi rapide în modal */}
               <div className="mb-4">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-400 block mb-1.5">
-                  Alege Presetare Orară Rapidă:
+                <span className="text-[11px] font-medium text-[var(--nm-text-muted)] block mb-1.5">
+                  Presetări rapide
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   <button
@@ -918,9 +882,9 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                       setEndHour("16");
                       setEndMinute("30");
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-[11px] font-bold text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800 transition-all active:scale-95"
+                    className="nm-btn px-2.5 py-1 rounded-lg text-[11px] font-medium"
                   >
-                    🌅 Sch. 1 (06:30 - 16:30)
+                    Sch. 1 (06:30–16:30)
                   </button>
 
                   <button
@@ -931,9 +895,9 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                       setEndHour("15");
                       setEndMinute("00");
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-white/10 hover:bg-gray-200 text-[11px] font-bold text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-white/10 transition-all active:scale-95"
+                    className="nm-btn px-2.5 py-1 rounded-lg text-[11px] font-medium"
                   >
-                    ☀️ Sch. 1 scurt (06:30 - 15:00)
+                    Sch. 1 (06:30–15:00)
                   </button>
 
                   <button
@@ -944,9 +908,9 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                       setEndHour("02");
                       setEndMinute("00");
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 text-[11px] font-bold text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800 transition-all active:scale-95"
+                    className="nm-btn px-2.5 py-1 rounded-lg text-[11px] font-medium"
                   >
-                    🌙 Sch. 2 (16:30 - 02:00)
+                    Sch. 2 (16:30–02:00)
                   </button>
 
                   <button
@@ -957,9 +921,9 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                       setEndHour("01");
                       setEndMinute("00");
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 text-[11px] font-bold text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800 transition-all active:scale-95"
+                    className="nm-btn px-2.5 py-1 rounded-lg text-[11px] font-medium"
                   >
-                    🌙 Sch. 2 (16:30 - 01:00)
+                    Sch. 2 (16:30–01:00)
                   </button>
                 </div>
               </div>
@@ -1036,9 +1000,8 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                       <span className="text-lg font-bold text-gray-900 dark:text-white">{preview.h}h {preview.m > 0 ? `${preview.m}m` : ''}</span>
                     </div>
                     {preview.isOvernight && (
-                      <div className="flex items-center gap-2 text-xs font-semibold text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-900/40 p-2 rounded-lg mt-2">
-                        <span>🌙</span>
-                        <span>Tura de noapte (+1 zi)</span>
+                      <div className="text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 p-2 rounded-lg mt-2">
+                        Tură de noapte (+1 zi)
                       </div>
                     )}
                   </div>

@@ -88,9 +88,8 @@ export const Shift2Modal: React.FC<Shift2ModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-lg font-black tracking-tight text-[var(--nm-text)]">Schimbul 2</h3>
-                <span className="nm-inset-sm px-2 py-0.5 text-[10px] font-black uppercase text-indigo-500 flex items-center gap-1.5">
-                  <span className="nm-led nm-led-indigo !w-1.5 !h-1.5"></span>
+                <h3 className="text-base font-bold tracking-tight text-[var(--nm-text)]">Schimbul 2</h3>
+                <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
                   Start 16:30
                 </span>
               </div>
@@ -147,10 +146,8 @@ export const Shift2Modal: React.FC<Shift2ModalProps> = ({
               <span className="text-xs font-black text-[var(--nm-text)]">
                 Altă oră de plecare:
               </span>
-              <span className={`nm-inset-sm px-2.5 py-0.5 text-[10px] font-black uppercase ${
-                selectedHour >= 22 ? 'text-amber-500' : 'text-indigo-500'
-              }`}>
-                {selectedHour >= 22 ? '🌙 Aceeași seară' : '🌌 Ziua următoare'}
+              <span className="text-xs font-medium text-[var(--nm-text-muted)]">
+                {selectedHour >= 22 ? 'Aceeași seară' : 'Ziua următoare'}
               </span>
             </div>
 
