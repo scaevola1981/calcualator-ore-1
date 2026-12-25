@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   calculateDailyBreakdown,
+  calculateMonthlyStats,
   calculateEffectiveHourlyRate,
   calculateSalary,
   calculateDurationWithBreak,
@@ -273,20 +274,19 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
     return filteredMap;
   }, [workSessions, settings, filterStartDate, filterEndDate, filterType]);
 
-  // Grand totals (Calculated from filtered sessions)
-  const grandTotals = useMemo(() => {
-    let t = 0,
-      n = 0,
-      o = 0,
-      p = 0;
-    sessionsByDate.forEach((day) => {
-      t += day.totalHours;
-      n += day.normalHours;
-      o += day.overtimeHours;
-      p += day.dailyPay;
-    });
-    return { total: t, normal: n, overtime: o, pay: p };
-  }, [sessionsByDate]);
+  // Totals for the currently selected month in calendar
+  const selectedMonthStats = useMemo(() => {
+    const stats = calculateMonthlyStats(
+      workSessions,
+      currentMonth.getFullYear(),
+      currentMonth.getMonth(),
+      settings
+    );
+    return {
+      ...stats,
+      totalHours: Number((stats.normalHours + stats.overtimeHours).toFixed(2)),
+    };
+  }, [workSessions, currentMonth, settings]);
 
   // Calendar Logic
   const calendarDays = useMemo(() => {
@@ -308,19 +308,18 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   }, [currentMonth]);
 
   const handlePrevMonth = () => {
+    setSelectedDate(null);
     setCurrentMonth(
       (prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1)
     );
   };
 
   const handleNextMonth = () => {
+    setSelectedDate(null);
     setCurrentMonth(
       (prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1)
     );
   };
-
-  const hasActiveFilters =
-    filterStartDate || filterEndDate || filterType !== "all";
 
   const getDateKey = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
@@ -437,29 +436,50 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
         </p>
       </header>
 
-      {/* 1. Grand Summary Card */}
-      <div className="nm-card p-4 sm:p-5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="nm-inset w-10 h-10 rounded-xl flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-            <BookOpen className="w-5 h-5" />
+      {/* 1. Selected Month Summary Card */}
+      <div className="nm-card p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="nm-inset w-10 h-10 rounded-xl flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+              <BookOpen className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-[var(--nm-text-muted)] capitalize truncate">
+                {getMonthName(currentMonth)}
+              </p>
+              <p className="text-xl font-bold tabular-nums text-[var(--nm-text)]">
+                {formatHoursMinutes(selectedMonthStats.totalHours)}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-[var(--nm-text-muted)]">
-              {hasActiveFilters ? "Total filtrat" : "Total înregistrat"}
-            </p>
-            <p className="text-xl font-bold tabular-nums text-[var(--nm-text)]">
-              {formatHoursMinutes(grandTotals.total)}
-            </p>
+          <button
+            onClick={() => setShowReportModal(true)}
+            className="nm-btn flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-blue-600 dark:text-blue-400 shrink-0"
+            title="Deschide Foaia Oficială de Pontaj (PDF / Excel)"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Raport</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-4 gap-2 pt-3 mt-3 border-t border-[var(--nm-border)] text-center">
+          <div>
+            <p className="text-[10px] font-medium text-[var(--nm-text-muted)]">Normale</p>
+            <p className="text-sm font-semibold tabular-nums text-[var(--nm-text)]">{selectedMonthStats.normalHours}h</p>
+          </div>
+          <div>
+            <p className="text-[10px] font-medium text-[var(--nm-text-muted)]">Suplim.</p>
+            <p className="text-sm font-semibold tabular-nums text-indigo-600 dark:text-indigo-400">{selectedMonthStats.overtimeHours}h</p>
+          </div>
+          <div>
+            <p className="text-[10px] font-medium text-[var(--nm-text-muted)]">Noapte</p>
+            <p className="text-sm font-semibold tabular-nums text-[var(--nm-text)]">{selectedMonthStats.nightHours}h</p>
+          </div>
+          <div>
+            <p className="text-[10px] font-medium text-[var(--nm-text-muted)]">Zile</p>
+            <p className="text-sm font-semibold tabular-nums text-[var(--nm-text)]">{selectedMonthStats.daysWorked}</p>
           </div>
         </div>
-        <button
-          onClick={() => setShowReportModal(true)}
-          className="nm-btn flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-blue-600 dark:text-blue-400 shrink-0"
-          title="Deschide Foaia Oficială de Pontaj (PDF / Excel)"
-        >
-          <FileSpreadsheet className="w-4 h-4" />
-          <span>Raport</span>
-        </button>
       </div>
 
       {/* 2. Calendar */}
