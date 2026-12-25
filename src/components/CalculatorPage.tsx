@@ -25,6 +25,7 @@ import {
   PayrollBreakdown
 } from '../utils/payrollCalculator';
 import { parsePayslipText } from '../utils/payslipParser';
+import { resolveWorkRules } from '../utils/workProfiles';
 
 interface CalculatorPageProps {
   settings: AppSettings;
@@ -41,6 +42,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'simulator' | 'audit'>('simulator');
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
+  const workRules = useMemo(() => resolveWorkRules(settings), [settings]);
 
   const refDate = useMemo(() => {
     return referenceDate instanceof Date && !isNaN(referenceDate.getTime()) ? referenceDate : new Date();
@@ -83,7 +85,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
       nightHours: recordedStats.nightHours,
       overtimeHours: recordedStats.overtimeHours,
       vacationDays: recordedStats.coDays,
-      weekendBonusPercent: 1, // 1% spor weekend
+      weekendBonusPercent: workRules.weekendBonusPercent,
       primaOS: 0,
       mealTicketsCount: recordedStats.ticketDaysCount > 0 ? recordedStats.ticketDaysCount : expectedTickets,
       mealTicketValue: settings.mealTicketValue ?? 22,
@@ -104,25 +106,29 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
       nightHours: recordedStats.nightHours,
       overtimeHours: recordedStats.overtimeHours,
       vacationDays: recordedStats.coDays,
+      weekendBonusPercent: workRules.weekendBonusPercent,
       mealTicketsCount: recordedStats.ticketDaysCount > 0 ? recordedStats.ticketDaysCount : expectedTickets,
       mealTicketValue: settings.mealTicketValue ?? 22,
       advancePayment: settings.standardAdvance ?? 1500,
     }));
-  }, [recordedStats, standardWorkingDays, settings.grossSalary, settings.mealTicketValue, settings.standardAdvance]);
+  }, [recordedStats, standardWorkingDays, settings.grossSalary, settings.mealTicketValue, settings.standardAdvance, workRules.weekendBonusPercent]);
 
-  // Conversia fabricii: 1h pe fluturaș (la 200%) = 2h suplimentare reale lucrate
+  // Conversia orelor suplimentare (ex: 0.5 la Avicarvil 1:2, 1.0 la 12/24 & Standard)
   const simPayslipOvertimeHours = useMemo(
-    () => realOvertimeToPayslipHours(simInputs.overtimeHours),
-    [simInputs.overtimeHours]
+    () => realOvertimeToPayslipHours(simInputs.overtimeHours, workRules.overtimePayslipRatio),
+    [simInputs.overtimeHours, workRules.overtimePayslipRatio]
   );
 
-  // Calcul rezultat Simulator (folosește echivalentul la 200% pentru ore suplimentare)
+  // Calcul rezultat Simulator
   const simResult: PayrollBreakdown = useMemo(() => {
     return calculatePayroll({
       ...simInputs,
       overtimeHours: simPayslipOvertimeHours,
+      overtimePayPercent: workRules.overtimePayPercent,
+      nightBonusPercent: workRules.nightBonusPercent,
+      personalDeductionEnabled: workRules.personalDeductionEnabled,
     });
-  }, [simInputs, simPayslipOvertimeHours]);
+  }, [simInputs, simPayslipOvertimeHours, workRules]);
 
   // STARE PENTRU MODUL AUDIT FLUTURAȘ (Se populează din OCR sau introducere manuală)
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
@@ -218,8 +224,8 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     const diffNormal = Number((fluturasInputs.normalHours - appNormal).toFixed(1));
     const diffCO = fluturasInputs.vacationDays - appCO;
 
-    // Regula Fabricii: Orele de pe fluturaș la 200% = jumătate din orele reale (1h la 200% = 2h reale)
-    const fluturasRealEquivalent = payslipHoursToRealOvertime(fluturasInputs.overtimeHours);
+    // Conversie conform regulii profilului activ
+    const fluturasRealEquivalent = payslipHoursToRealOvertime(fluturasInputs.overtimeHours, workRules.overtimePayslipRatio);
     let diffOvertime = 0;
     let isOvertimeMatched = false;
 
@@ -252,11 +258,14 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
       nightHours: fluturasInputs.nightHours,
       overtimeHours: fluturasInputs.overtimeHours,
       vacationDays: fluturasInputs.vacationDays,
-      weekendBonusPercent: 1,
+      weekendBonusPercent: workRules.weekendBonusPercent,
       primaOS: fluturasInputs.primaOS,
       mealTicketsCount: fluturasInputs.mealTicketsCount > 0 ? fluturasInputs.mealTicketsCount : appTickets,
       mealTicketValue: settings.mealTicketValue ?? 22,
       advancePayment: settings.standardAdvance ?? 1500,
+      overtimePayPercent: workRules.overtimePayPercent,
+      nightBonusPercent: workRules.nightBonusPercent,
+      personalDeductionEnabled: workRules.personalDeductionEnabled,
     });
 
     const diffRestPlata = fluturasInputs.restDePlata > 0 ? fluturasInputs.restDePlata - calculatedFromFluturas.restDePlata : 0;
@@ -441,20 +450,22 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
               />
             </div>
 
-            {/* 2. Ore Suplimentare (200% — regula fabricii 1:2) */}
+            {/* 2. Ore Suplimentare (conform profilului activ) */}
             <div>
               <div className="flex justify-between items-center mb-1.5 gap-2">
                 <label className="text-xs font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
                   <Zap size={14} className="text-purple-500" />
-                  Ore Suplimentare (Reale → 200%)
+                  Ore Suplimentare ({workRules.overtimePayPercent}%)
                 </label>
                 <div className="text-right">
                   <span className="text-sm font-black font-mono text-purple-600 dark:text-purple-400">
-                    {simInputs.overtimeHours}h reale
+                    {simInputs.overtimeHours}h{workRules.overtimePayslipRatio < 1 ? ' reale' : ''}
                   </span>
-                  <span className="block text-[10px] font-bold text-[var(--nm-text-muted)]">
-                    → {simPayslipOvertimeHours}h × 200% pe fluturaș
-                  </span>
+                  {workRules.overtimePayslipRatio < 1 && (
+                    <span className="block text-[10px] font-bold text-[var(--nm-text-muted)]">
+                      → {simPayslipOvertimeHours}h × {workRules.overtimePayPercent}% pe fluturaș
+                    </span>
+                  )}
                 </div>
               </div>
               <input
@@ -660,11 +671,17 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
                     <span className="font-mono font-semibold">{simResult.normalIncome.toLocaleString('ro-RO')} RON</span>
                   </div>
                   <div className="flex justify-between text-[var(--nm-text)]">
-                    <span>Ore suplimentare 200% ({simPayslipOvertimeHours}h din {simInputs.overtimeHours}h reale):</span>
+                    <span>
+                      Ore suplimentare {workRules.overtimePayPercent}% (
+                      {workRules.overtimePayslipRatio < 1
+                        ? `${simPayslipOvertimeHours}h din ${simInputs.overtimeHours}h reale`
+                        : `${simInputs.overtimeHours}h`}
+                      ):
+                    </span>
                     <span className="font-mono font-semibold">{simResult.overtimeIncome.toLocaleString('ro-RO')} RON</span>
                   </div>
                   <div className="flex justify-between text-[var(--nm-text)]">
-                    <span>Spor noapte 25% ({simInputs.nightHours}h):</span>
+                    <span>Spor noapte {workRules.nightBonusPercent}% ({simInputs.nightHours}h):</span>
                     <span className="font-mono font-semibold">{simResult.nightBonus.toLocaleString('ro-RO')} RON</span>
                   </div>
                   {simResult.vacationIncome > 0 && (
@@ -680,7 +697,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
                     </div>
                   )}
                   <div className="flex justify-between text-[var(--nm-text)]">
-                    <span>Spor ore weekend (1%):</span>
+                    <span>Spor ore weekend ({workRules.weekendBonusPercent}%):</span>
                     <span className="font-mono font-semibold">{simResult.weekendBonus} RON</span>
                   </div>
                   <div className="flex justify-between text-teal-600 dark:text-teal-400 font-medium">
@@ -704,6 +721,12 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
                     <span>CAS Pensii (25% fără tichete):</span>
                     <span className="font-mono text-rose-500 font-semibold">- {simResult.cas.toLocaleString('ro-RO')} RON</span>
                   </div>
+                  {simResult.personalDeduction > 0 && (
+                    <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                      <span>Deducere personală RO:</span>
+                      <span className="font-mono font-semibold">- {simResult.personalDeduction.toLocaleString('ro-RO')} RON</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-[var(--nm-text)]">
                     <span>Impozit pe venit (10%):</span>
                     <span className="font-mono text-rose-500 font-semibold">- {simResult.incomeTax.toLocaleString('ro-RO')} RON</span>

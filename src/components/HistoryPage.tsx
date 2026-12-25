@@ -29,6 +29,7 @@ import { getLocalISODate, isWeekendOrHoliday, parseLocalISODate } from '../utils
 import { MonthlyReportModal } from "./MonthlyReportModal";
 import { Shift2Modal } from "./Shift2Modal";
 import { SHIFT_PRESETS, createSessionFromPreset, ShiftPreset } from "../utils/shiftPresets";
+import { createCustomShiftSession, resolveWorkRules } from "../utils/workProfiles";
 
 interface HistoryPageProps {
   workSessions: WorkSession[];
@@ -101,6 +102,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   const [errorMessage, setErrorMessage] = useState("");
   const [actionNotice, setActionNotice] = useState<{ text: string; type: 'success' | 'warning' } | null>(null);
   const [pendingDeleteSession, setPendingDeleteSession] = useState<{ id: string | number; label: string } | null>(null);
+  const workRules = useMemo(() => resolveWorkRules(settings), [settings]);
 
   const showNotice = (text: string, type: 'success' | 'warning' = 'success') => {
     setActionNotice({ text, type });
@@ -229,7 +231,8 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
         localDate,
         settings.normalHoursLimit,
         settings.hasNoLimit,
-        settings.legalHolidays || []
+        settings.legalHolidays || [],
+        workRules
       );
 
       summary.normalHours = breakdown.normalHours;
@@ -679,57 +682,154 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
               </div>
             </div>
 
-            {/* 2. Adăugare rapidă schimb */}
+            {/* 2. Adăugare rapidă schimb (Adaptat la profilul de lucru) */}
             <div className="space-y-2 pt-2 border-t border-[var(--nm-border)]">
               <span className="text-xs font-medium text-[var(--nm-text-muted)] block">
                 Adaugă schimb rapid
               </span>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (selectedDate) {
-                      handleApplyPreset(SHIFT_PRESETS[0]);
-                    }
-                  }}
-                  className="nm-shift-card p-3 flex flex-col gap-1"
-                >
-                  <div className="flex items-center justify-between">
+              {workRules.overtimeCalcMode === 'monthly' ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!selectedDate) return;
+                      const start = workRules.shift12DayStart || '07:00';
+                      const end = workRules.shift12DayEnd || '19:00';
+                      const session = createCustomShiftSession(selectedDate, start, end);
+                      if (hasSessionOverlap(session, workSessions)) {
+                        showNotice("Există deja o sesiune care se suprapune cu această tură!", 'warning');
+                        return;
+                      }
+                      onAddSession(session);
+                      showNotice(`Tură Zi (${start} – ${end}) adăugată.`, 'success');
+                    }}
+                    className="nm-shift-card p-3 flex flex-col gap-1"
+                  >
+                    <div className="flex items-center justify-between">
+                      <Sun size={16} className="text-amber-500" />
+                      <span className="text-[10px] text-[var(--nm-text-muted)]">12h</span>
+                    </div>
+                    <span className="text-xs font-semibold text-[var(--nm-text)]">Tură Zi</span>
+                    <span className="text-[11px] tabular-nums text-[var(--nm-text-muted)]">
+                      {workRules.shift12DayStart || '07:00'} – {workRules.shift12DayEnd || '19:00'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!selectedDate) return;
+                      const start = workRules.shift12NightStart || '19:00';
+                      const end = workRules.shift12NightEnd || '07:00';
+                      const session = createCustomShiftSession(selectedDate, start, end);
+                      if (hasSessionOverlap(session, workSessions)) {
+                        showNotice("Există deja o sesiune care se suprapune cu această tură!", 'warning');
+                        return;
+                      }
+                      onAddSession(session);
+                      showNotice(`Tură Noapte (${start} – ${end}) adăugată.`, 'success');
+                    }}
+                    className="nm-shift-card p-3 flex flex-col gap-1"
+                  >
+                    <div className="flex items-center justify-between">
+                      <Moon size={16} className="text-indigo-500" />
+                      <span className="text-[10px] text-[var(--nm-text-muted)]">12h • +1 zi</span>
+                    </div>
+                    <span className="text-xs font-semibold text-[var(--nm-text)]">Tură Noapte</span>
+                    <span className="text-[11px] tabular-nums text-[var(--nm-text-muted)]">
+                      {workRules.shift12NightStart || '19:00'} – {workRules.shift12NightEnd || '07:00'}
+                    </span>
+                  </button>
+                </div>
+              ) : workRules.workProfile === 'standard_8h' ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!selectedDate) return;
+                      const session = createCustomShiftSession(selectedDate, '08:00', '16:00');
+                      if (hasSessionOverlap(session, workSessions)) {
+                        showNotice("Există deja o sesiune care se suprapune cu acest interval!", 'warning');
+                        return;
+                      }
+                      onAddSession(session);
+                      showNotice("Program (08:00 – 16:00) adăugat.", 'success');
+                    }}
+                    className="nm-shift-card p-3 flex flex-col gap-1"
+                  >
                     <Sun size={16} className="text-amber-500" />
-                    <span className="text-[10px] text-[var(--nm-text-muted)]">8h + 1.5h</span>
-                  </div>
-                  <span className="text-xs font-semibold text-[var(--nm-text)]">Schimbul 1</span>
-                  <span className="text-[11px] tabular-nums text-[var(--nm-text-muted)]">06:30 – 16:30</span>
-                </button>
+                    <span className="text-xs font-semibold text-[var(--nm-text)]">Program 08:00</span>
+                    <span className="text-[11px] tabular-nums text-[var(--nm-text-muted)]">08:00 – 16:00</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!selectedDate) return;
+                      const session = createCustomShiftSession(selectedDate, '09:00', '17:00');
+                      if (hasSessionOverlap(session, workSessions)) {
+                        showNotice("Există deja o sesiune care se suprapune cu acest interval!", 'warning');
+                        return;
+                      }
+                      onAddSession(session);
+                      showNotice("Program (09:00 – 17:00) adăugat.", 'success');
+                    }}
+                    className="nm-shift-card p-3 flex flex-col gap-1"
+                  >
+                    <Clock size={16} className="text-blue-500" />
+                    <span className="text-xs font-semibold text-[var(--nm-text)]">Program 09:00</span>
+                    <span className="text-[11px] tabular-nums text-[var(--nm-text-muted)]">09:00 – 17:00</span>
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedDate) {
+                          handleApplyPreset(SHIFT_PRESETS[0]);
+                        }
+                      }}
+                      className="nm-shift-card p-3 flex flex-col gap-1"
+                    >
+                      <div className="flex items-center justify-between">
+                        <Sun size={16} className="text-amber-500" />
+                        <span className="text-[10px] text-[var(--nm-text-muted)]">8h + 1.5h</span>
+                      </div>
+                      <span className="text-xs font-semibold text-[var(--nm-text)]">Schimbul 1</span>
+                      <span className="text-[11px] tabular-nums text-[var(--nm-text-muted)]">06:30 – 16:30</span>
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={() => setShowShift2Modal(true)}
-                  className="nm-shift-card p-3 flex flex-col gap-1"
-                >
-                  <div className="flex items-center justify-between">
-                    <Moon size={16} className="text-indigo-500" />
-                    <span className="text-[10px] text-[var(--nm-text-muted)]">Flexibil</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowShift2Modal(true)}
+                      className="nm-shift-card p-3 flex flex-col gap-1"
+                    >
+                      <div className="flex items-center justify-between">
+                        <Moon size={16} className="text-indigo-500" />
+                        <span className="text-[10px] text-[var(--nm-text-muted)]">Flexibil</span>
+                      </div>
+                      <span className="text-xs font-semibold text-[var(--nm-text)]">Schimbul 2</span>
+                      <span className="text-[11px] tabular-nums text-[var(--nm-text-muted)]">16:30 – plecare</span>
+                    </button>
                   </div>
-                  <span className="text-xs font-semibold text-[var(--nm-text)]">Schimbul 2</span>
-                  <span className="text-[11px] tabular-nums text-[var(--nm-text-muted)]">16:30 – plecare</span>
-                </button>
-              </div>
 
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (selectedDate) {
-                      handleApplyPreset(SHIFT_PRESETS[1]);
-                    }
-                  }}
-                  className="text-[11px] font-medium text-[var(--nm-text-muted)] hover:text-[var(--nm-text)] hover:underline inline-flex items-center gap-1"
-                >
-                  <Sun size={11} />
-                  <span>Schimbul 1 scurt (06:30 – 15:00)</span>
-                </button>
-              </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedDate) {
+                          handleApplyPreset(SHIFT_PRESETS[1]);
+                        }
+                      }}
+                      className="text-[11px] font-medium text-[var(--nm-text-muted)] hover:text-[var(--nm-text)] hover:underline inline-flex items-center gap-1"
+                    >
+                      <Sun size={11} />
+                      <span>Schimbul 1 scurt (06:30 – 15:00)</span>
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* 3. Adăugare manuală */}

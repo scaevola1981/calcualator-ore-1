@@ -11,9 +11,11 @@ import {
   Bell,
   CheckCircle2,
   AlertTriangle,
+  SlidersHorizontal,
 } from 'lucide-react';
-import type { AppSettings, WorkSession } from '../types';
+import type { AppSettings, WorkProfileId, WorkSession } from '../types';
 import { exportBackupToFile, parseBackupData } from '../utils/backupService';
+import { WORK_PROFILE_LIST, applyWorkProfile, resolveWorkRules } from '../utils/workProfiles';
 
 interface SettingsPageProps {
   settings: AppSettings;
@@ -33,6 +35,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [backupMessage, setBackupMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [showImportConfirm, setShowImportConfirm] = useState(false);
   const [pendingImportContent, setPendingImportContent] = useState<string | null>(null);
+  const rules = resolveWorkRules(settings);
+
+  const handleSelectProfile = (profileId: Exclude<WorkProfileId, 'custom'>) => {
+    onSettingsChange(applyWorkProfile(settings, profileId));
+  };
 
   return (
     <div className="space-y-4 animate-fade-in px-4 pb-[104px]">
@@ -85,6 +92,300 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <span>Dark</span>
             </button>
           </div>
+        </div>
+      </div>
+
+      {/* 1.5 REGIM DE LUCRU & REGULI CALCUL */}
+      <div className="nm-card p-5 space-y-4">
+        <div className="flex items-center gap-3 pb-3 border-b border-[var(--nm-border)]">
+          <div className="w-10 h-10 rounded-xl nm-inset flex items-center justify-center text-blue-600 dark:text-blue-400">
+            <SlidersHorizontal className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-[var(--nm-text)]">Regim de lucru & Reguli calcul</h3>
+            <p className="text-xs text-[var(--nm-text-muted)]">Alege un profil sau ajustează regulile firmei tale</p>
+          </div>
+        </div>
+
+        {/* 3 Profile Predefinite */}
+        <div className="grid grid-cols-3 gap-2">
+          {WORK_PROFILE_LIST.map((preset) => {
+            const isActive = rules.workProfile === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => handleSelectProfile(preset.id)}
+                className={`p-2.5 rounded-xl text-center text-xs font-semibold border transition-colors ${
+                  isActive
+                    ? 'bg-[var(--nm-accent-soft)] border-[var(--nm-accent)] text-[var(--nm-accent)]'
+                    : 'nm-btn border-[var(--nm-border)] text-[var(--nm-text)]'
+                }`}
+              >
+                {preset.shortName}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Mod calcul suplimentare: Zilnic vs Lunar (12/24) */}
+        <div className="space-y-1.5">
+          <span className="text-xs font-medium text-[var(--nm-text-muted)] block">
+            Calcul ore suplimentare
+          </span>
+          <div className="nm-inset p-1 grid grid-cols-2 gap-1">
+            <button
+              type="button"
+              onClick={() => onSettingsChange({ ...settings, workProfile: 'custom', overtimeCalcMode: 'daily' })}
+              className={`py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                rules.overtimeCalcMode === 'daily'
+                  ? 'bg-[var(--nm-surface)] text-[var(--nm-text)] shadow-sm'
+                  : 'text-[var(--nm-text-muted)]'
+              }`}
+            >
+              Zilnic (&gt;8h/zi)
+            </button>
+            <button
+              type="button"
+              onClick={() => onSettingsChange({ ...settings, workProfile: 'custom', overtimeCalcMode: 'monthly' })}
+              className={`py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                rules.overtimeCalcMode === 'monthly'
+                  ? 'bg-[var(--nm-surface)] text-[var(--nm-text)] shadow-sm'
+                  : 'text-[var(--nm-text-muted)]'
+              }`}
+            >
+              Lunar (12/24)
+            </button>
+          </div>
+        </div>
+
+        {/* Procent suplimentare */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-[var(--nm-text-muted)]">Plată ore suplimentare</span>
+            <div className="flex gap-1.5">
+              {[
+                { label: '100% (1:2)', pay: 200, ratio: 0.5 },
+                { label: '175%', pay: 175, ratio: 1 },
+                { label: '200%', pay: 200, ratio: 1 },
+              ].map((opt) => {
+                const active = rules.overtimePayPercent === opt.pay && rules.overtimePayslipRatio === opt.ratio;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() =>
+                      onSettingsChange({
+                        ...settings,
+                        workProfile: 'custom',
+                        overtimePayPercent: opt.pay,
+                        overtimePayslipRatio: opt.ratio,
+                      })
+                    }
+                    className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                      active
+                        ? 'bg-[var(--nm-accent-soft)] border-[var(--nm-accent)] text-[var(--nm-accent)]'
+                        : 'nm-btn border-[var(--nm-border)] text-[var(--nm-text-muted)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <div>
+              <label className="text-xs font-medium text-[var(--nm-text-muted)] block mb-1">
+                Spor noapte (%)
+              </label>
+              <input
+                type="number"
+                value={rules.nightBonusPercent === 0 ? '' : rules.nightBonusPercent}
+                placeholder="25"
+                onChange={(e) =>
+                  onSettingsChange({
+                    ...settings,
+                    workProfile: 'custom',
+                    nightBonusPercent: e.target.value === '' ? 0 : Math.max(0, parseFloat(e.target.value) || 0),
+                  })
+                }
+                className="w-full nm-inset px-3 py-2 text-sm font-semibold tabular-nums text-[var(--nm-text)]"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-[var(--nm-text-muted)] block mb-1">
+                Spor weekend (%)
+              </label>
+              <input
+                type="number"
+                value={rules.weekendBonusPercent === 0 ? '' : rules.weekendBonusPercent}
+                placeholder="0"
+                onChange={(e) =>
+                  onSettingsChange({
+                    ...settings,
+                    workProfile: 'custom',
+                    weekendBonusPercent: e.target.value === '' ? 0 : Math.max(0, parseFloat(e.target.value) || 0),
+                  })
+                }
+                className="w-full nm-inset px-3 py-2 text-sm font-semibold tabular-nums text-[var(--nm-text)]"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Pauză de masă */}
+        <div className="space-y-1.5">
+          <span className="text-xs font-medium text-[var(--nm-text-muted)] block">
+            Pauză de masă scăzută din pontaj
+          </span>
+          <div className="nm-inset p-1 grid grid-cols-3 gap-1">
+            {[
+              { id: 'none' as const, label: 'Fără (0m)', mins: 0 },
+              { id: 'overtime_only' as const, label: '30m suplim.', mins: 30 },
+              { id: 'total' as const, label: '30m total', mins: 30 },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() =>
+                  onSettingsChange({
+                    ...settings,
+                    workProfile: 'custom',
+                    breakMode: opt.id,
+                    breakMinutes: opt.mins,
+                    deductBreakFromNight: opt.id === 'none' ? false : rules.deductBreakFromNight,
+                  })
+                }
+                className={`py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                  rules.breakMode === opt.id
+                    ? 'bg-[var(--nm-surface)] text-[var(--nm-text)] shadow-sm'
+                    : 'text-[var(--nm-text-muted)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Tichete masă */}
+        <div className="space-y-1.5">
+          <span className="text-xs font-medium text-[var(--nm-text-muted)] block">
+            Acordare tichete de masă
+          </span>
+          <div className="nm-inset p-1 grid grid-cols-2 gap-1">
+            <button
+              type="button"
+              onClick={() => onSettingsChange({ ...settings, workProfile: 'custom', mealTicketRule: 'weekdays_only' })}
+              className={`py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                rules.mealTicketRule === 'weekdays_only'
+                  ? 'bg-[var(--nm-surface)] text-[var(--nm-text)] shadow-sm'
+                  : 'text-[var(--nm-text-muted)]'
+              }`}
+            >
+              Doar L–V
+            </button>
+            <button
+              type="button"
+              onClick={() => onSettingsChange({ ...settings, workProfile: 'custom', mealTicketRule: 'worked_days_capped' })}
+              className={`py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                rules.mealTicketRule === 'worked_days_capped'
+                  ? 'bg-[var(--nm-surface)] text-[var(--nm-text)] shadow-sm'
+                  : 'text-[var(--nm-text-muted)]'
+              }`}
+            >
+              Orice tură (plafonat)
+            </button>
+          </div>
+        </div>
+
+        {/* Ore ture 12/24 */}
+        {rules.overtimeCalcMode === 'monthly' && (
+          <div className="pt-2 border-t border-[var(--nm-border)] space-y-2">
+            <span className="text-xs font-medium text-[var(--nm-text-muted)] block">
+              Ore predefinite ture 12/24
+            </span>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-[var(--nm-text-muted)]">Tură Zi</span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="time"
+                    value={rules.shift12DayStart || '07:00'}
+                    onChange={(e) => onSettingsChange({ ...settings, shift12DayStart: e.target.value })}
+                    className="w-full nm-inset px-2 py-1.5 text-xs font-semibold tabular-nums text-[var(--nm-text)]"
+                  />
+                  <span>–</span>
+                  <input
+                    type="time"
+                    value={rules.shift12DayEnd || '19:00'}
+                    onChange={(e) => onSettingsChange({ ...settings, shift12DayEnd: e.target.value })}
+                    className="w-full nm-inset px-2 py-1.5 text-xs font-semibold tabular-nums text-[var(--nm-text)]"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-[var(--nm-text-muted)]">Tură Noapte</span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="time"
+                    value={rules.shift12NightStart || '19:00'}
+                    onChange={(e) => onSettingsChange({ ...settings, shift12NightStart: e.target.value })}
+                    className="w-full nm-inset px-2 py-1.5 text-xs font-semibold tabular-nums text-[var(--nm-text)]"
+                  />
+                  <span>–</span>
+                  <input
+                    type="time"
+                    value={rules.shift12NightEnd || '07:00'}
+                    onChange={(e) => onSettingsChange({ ...settings, shift12NightEnd: e.target.value })}
+                    className="w-full nm-inset px-2 py-1.5 text-xs font-semibold tabular-nums text-[var(--nm-text)]"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Switch-uri compacte */}
+        <div className="space-y-2.5 pt-2 border-t border-[var(--nm-border)] text-xs">
+          {[
+            {
+              label: 'Weekend = ore suplimentare',
+              value: rules.weekendIsOvertime,
+              onToggle: () => onSettingsChange({ ...settings, workProfile: 'custom', weekendIsOvertime: !rules.weekendIsOvertime }),
+            },
+            {
+              label: 'Scade pauza din orele de noapte',
+              value: rules.deductBreakFromNight,
+              onToggle: () => onSettingsChange({ ...settings, workProfile: 'custom', deductBreakFromNight: !rules.deductBreakFromNight }),
+            },
+            {
+              label: 'Deducere personală RO automată (brut ≤ 6.050 lei)',
+              value: rules.personalDeductionEnabled,
+              onToggle: () => onSettingsChange({ ...settings, workProfile: 'custom', personalDeductionEnabled: !rules.personalDeductionEnabled }),
+            },
+          ].map((item) => (
+            <div key={item.label} className="flex items-center justify-between gap-3">
+              <span className="font-medium text-[var(--nm-text)]">{item.label}</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={item.value}
+                onClick={item.onToggle}
+                className={`relative w-11 h-6 rounded-full transition-colors duration-200 shrink-0 ${
+                  item.value ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`block w-5 h-5 rounded-full bg-white shadow-sm transform transition-transform duration-200 ${
+                    item.value ? 'translate-x-[22px]' : 'translate-x-[2px]'
+                  }`}
+                />
+              </button>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -194,7 +495,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               value={settings.userName || ''}
               onChange={(e) => onSettingsChange({ ...settings, userName: e.target.value })}
               className="w-full nm-inset rounded-2xl px-4 py-3 text-[var(--nm-text)] font-bold text-sm focus:outline-none transition-all"
-              placeholder="Dorobanțu Nicolae-Florin"
+              placeholder="ex: Ion Popescu"
             />
           </div>
 
@@ -209,7 +510,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 value={settings.employeeId || ''}
                 onChange={(e) => onSettingsChange({ ...settings, employeeId: e.target.value })}
                 className="w-full nm-inset rounded-2xl px-4 py-3 text-[var(--nm-text)] font-bold text-sm focus:outline-none transition-all"
-                placeholder="AFD1270"
+                placeholder="ex: 1234"
               />
             </div>
 
@@ -223,7 +524,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 value={settings.jobTitle || ''}
                 onChange={(e) => onSettingsChange({ ...settings, jobTitle: e.target.value })}
                 className="w-full nm-inset rounded-2xl px-4 py-3 text-[var(--nm-text)] font-bold text-sm focus:outline-none transition-all"
-                placeholder="Lăcătuș mecanic"
+                placeholder="ex: Operator / Tehnician"
               />
             </div>
           </div>
@@ -238,7 +539,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               value={settings.companyName || ''}
               onChange={(e) => onSettingsChange({ ...settings, companyName: e.target.value })}
               className="w-full nm-inset rounded-2xl px-4 py-3 text-[var(--nm-text)] font-bold text-sm focus:outline-none transition-all"
-              placeholder="AVICARVIL FOOD & DISTRIBUTION"
+              placeholder="ex: Numele companiei"
             />
           </div>
 
@@ -252,7 +553,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               value={settings.department || ''}
               onChange={(e) => onSettingsChange({ ...settings, department: e.target.value })}
               className="w-full nm-inset rounded-2xl px-4 py-3 text-[var(--nm-text)] font-bold text-sm focus:outline-none transition-all"
-              placeholder="Întreținere și mentenanță"
+              placeholder="ex: Departament"
             />
           </div>
         </div>

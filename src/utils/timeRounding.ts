@@ -1,5 +1,6 @@
-import type { AppSettings, WorkSession } from '../types';
-import { getLocalISODate, isWeekendOrHoliday, parseLocalISODate } from './dateUtils';
+import type { AppSettings, WorkScheduleRules, WorkSession } from '../types';
+import { getLocalISODate, getWorkingDaysInMonth, isWeekendOrHoliday, parseLocalISODate } from './dateUtils';
+import { resolveWorkRules } from './workProfiles';
 
 /**
  * Calculează tariful orar bazat pe salariu lunar
@@ -210,15 +211,18 @@ export const calculateNightHours = (startTime: Date, endTime: Date): number => {
 };
 
 /**
- * Scade pauza de masă de 30 min (0.5h) din orele de noapte pentru turele lungi (>6h)
- * care au peste 30 min în intervalul 22:00 - 06:00 (conform fluturașului Avicarvil).
+ * Scade pauza de masă (implicit 30 min = 0.5h) din orele de noapte pentru turele lungi (>6h)
+ * care au peste durata pauzei în intervalul 22:00 - 06:00 (când regula profilului o cere).
  */
 export const calculateEffectiveNightHours = (
   rawNightHours: number,
-  totalDayHours: number
+  totalDayHours: number,
+  deductBreakFromNight: boolean = true,
+  breakMinutes: number = 30
 ): number => {
-  if (totalDayHours > 6 && rawNightHours > 0.5) {
-    return Math.max(0, rawNightHours - 0.5);
+  const breakH = Math.max(0, breakMinutes) / 60;
+  if (deductBreakFromNight && breakH > 0 && totalDayHours > 6 && rawNightHours > breakH) {
+    return Math.max(0, rawNightHours - breakH);
   }
   return Math.max(0, rawNightHours);
 };
@@ -240,8 +244,12 @@ export const calculateDailyBreakdown = (
   date: Date,
   normalLimit: number = 8,
   hasNoLimit: boolean = false,
-  legalHolidays: string[] = []
+  legalHolidays: string[] = [],
+  rulesOverride?: Partial<WorkScheduleRules>
 ): DailyBreakdown => {
+  const rules = resolveWorkRules(rulesOverride);
+  const breakH = Math.max(0, rules.breakMinutes) / 60;
+
   const grossDuration = sessions.reduce(
     (acc, s) => acc + calculateDurationWithBreak(new Date(s.startTime), new Date(s.endTime)),
     0
@@ -256,17 +264,57 @@ export const calculateDailyBreakdown = (
   const dateString = getLocalISODate(date);
   const isHoliday = legalHolidays.includes(dateString);
 
-  const { normalHours, overtimeHours } = splitHoursByDay(
-    grossDuration,
-    date,
-    normalLimit,
-    hasNoLimit,
-    legalHolidays
-  );
+  let normalHours = 0;
+  let overtimeHours = 0;
 
-  const nightHours = calculateEffectiveNightHours(rawNightHours, grossDuration);
+  const isSpecialOvertimeDay =
+    (isHoliday && rules.holidayIsOvertime) || (isWeekend && rules.weekendIsOvertime);
+
+  if (hasNoLimit) {
+    normalHours = grossDuration;
+    overtimeHours = 0;
+  } else if (isSpecialOvertimeDay) {
+    normalHours = 0;
+    if (rules.breakMode !== 'none' && breakH > 0 && grossDuration > breakH) {
+      overtimeHours = grossDuration - breakH;
+    } else {
+      overtimeHours = grossDuration;
+    }
+  } else if (rules.overtimeCalcMode === 'monthly') {
+    // Regim ture (ex: 12/24): toate orele din zi (inclusiv weekend dacă weekendIsOvertime=false)
+    // intră inițial la ore normale; depășirea normei lunare se calculează la nivel de lună.
+    if (rules.breakMode === 'total' && breakH > 0 && grossDuration > 6) {
+      normalHours = Math.max(0, grossDuration - breakH);
+    } else {
+      normalHours = grossDuration;
+    }
+    overtimeHours = 0;
+  } else {
+    // Mod zilnic (8h)
+    const effectiveTotal =
+      rules.breakMode === 'total' && breakH > 0 && grossDuration > 6
+        ? Math.max(0, grossDuration - breakH)
+        : grossDuration;
+    normalHours = Math.min(effectiveTotal, normalLimit);
+    const rawOvertime = Math.max(0, effectiveTotal - normalLimit);
+    if (rules.breakMode === 'overtime_only' && breakH > 0 && rawOvertime > 0) {
+      overtimeHours = Math.max(0, rawOvertime - breakH);
+    } else {
+      overtimeHours = rawOvertime;
+    }
+  }
+
+  const nightHours = calculateEffectiveNightHours(
+    rawNightHours,
+    grossDuration,
+    rules.deductBreakFromNight,
+    rules.breakMinutes
+  );
   const totalHours = normalHours + overtimeHours;
-  const hasMealTicket = !isWeekend && !isHoliday && grossDuration > 0;
+  const hasMealTicket =
+    rules.mealTicketRule === 'worked_days_capped'
+      ? grossDuration > 0
+      : !isWeekend && !isHoliday && grossDuration > 0;
 
   return {
     grossDuration,
@@ -298,13 +346,14 @@ export const calculateMonthlyStats = (
   sessions: WorkSession[],
   year: number,
   month: number, // 0-indexed
-  settings: Pick<AppSettings, 'normalHoursLimit' | 'hasNoLimit' | 'legalHolidays' | 'specialDays'>
+  settings: Partial<AppSettings>
 ): MonthlyStats => {
   const startOfMonth = new Date(year, month, 1, 0, 0, 0, 0);
   const endOfMonth = new Date(year, month + 1, 0, 23, 59, 59, 999);
   const legalHolidays = settings.legalHolidays || [];
   const normalLimit = settings.normalHoursLimit || 8;
   const hasNoLimit = settings.hasNoLimit ?? false;
+  const rules = resolveWorkRules(settings);
 
   const sessionsByDay = new Map<string, WorkSession[]>();
   sessions.forEach((s) => {
@@ -316,20 +365,27 @@ export const calculateMonthlyStats = (
     }
   });
 
-  let normalHours = 0;
-  let overtimeHours = 0;
+  let regularHours = 0;
+  let holidayOvertimeHours = 0;
   let nightHours = 0;
   let daysWorked = 0;
-  let ticketDaysCount = 0;
+  let weekdayTickets = 0;
 
   sessionsByDay.forEach((daySessions, dateStr) => {
     const date = parseLocalISODate(dateStr);
-    const breakdown = calculateDailyBreakdown(daySessions, date, normalLimit, hasNoLimit, legalHolidays);
-    normalHours += breakdown.normalHours;
-    overtimeHours += breakdown.overtimeHours;
+    const breakdown = calculateDailyBreakdown(
+      daySessions,
+      date,
+      normalLimit,
+      hasNoLimit,
+      legalHolidays,
+      rules
+    );
+    regularHours += breakdown.normalHours;
+    holidayOvertimeHours += breakdown.overtimeHours;
     nightHours += breakdown.nightHours;
     if (breakdown.grossDuration > 0) daysWorked++;
-    if (breakdown.hasMealTicket) ticketDaysCount++;
+    if (breakdown.hasMealTicket) weekdayTickets++;
   });
 
   let coDays = 0;
@@ -351,6 +407,27 @@ export const calculateMonthlyStats = (
     else if (sd.type === 'INVOIRE') invoireDays++;
     else if (sd.type === 'LIBER_PLATIT') liberPlatitDays++;
   });
+
+  const standardWorkingDays = getWorkingDaysInMonth(year, month, legalHolidays);
+
+  let normalHours = regularHours;
+  let overtimeHours = holidayOvertimeHours;
+
+  if (rules.overtimeCalcMode === 'monthly' && !hasNoLimit) {
+    // În regim lunar (ex: 12/24), orele normale lucrate sunt plafonate la norma lunii,
+    // iar surplusul devine ore suplimentare (peste cele din sărbători legale).
+    const effectiveMonthlyNorm = Math.max(
+      0,
+      (standardWorkingDays - coDays - recuperareDays - liberPlatitDays) * 8
+    );
+    normalHours = Math.min(regularHours, effectiveMonthlyNorm);
+    overtimeHours = holidayOvertimeHours + Math.max(0, regularHours - effectiveMonthlyNorm);
+  }
+
+  const ticketDaysCount =
+    rules.mealTicketRule === 'worked_days_capped'
+      ? Math.min(daysWorked, Math.max(0, standardWorkingDays - coDays))
+      : weekdayTickets;
 
   return {
     normalHours: Number(normalHours.toFixed(2)),

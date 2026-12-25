@@ -2,6 +2,7 @@ import type { WorkSession, AppSettings } from '../types';
 import { calculateDailyBreakdown } from './timeRounding';
 import { getLocalISODate } from './dateUtils';
 import { getHolidayName } from './holidays';
+import { resolveWorkRules } from './workProfiles';
 
 export interface MonthlyReportDay {
   date: string;          // YYYY-MM-DD
@@ -81,17 +82,19 @@ export function generateMonthlyReport(
     }
   });
 
+  const rules = resolveWorkRules(settings);
   const days: MonthlyReportDay[] = [];
-  let totalNormal = 0;
+  let regularNormal = 0;
   let totalOvertime = 0;
   let totalNight = 0;
-  let totalOverall = 0;
   let daysWorked = 0;
-  let mealTickets = 0;
+  let weekdayTickets = 0;
   let standardWorkingDaysCount = 0;
   let totalCODays = 0;
   let totalCMDays = 0;
   let totalRecuperareDays = 0;
+  let totalLiberPlatitDays = 0;
+  let specialNormalHours = 0;
 
   for (let d = 1; d <= totalDays; d++) {
     const curDate = new Date(year, month, d);
@@ -132,7 +135,8 @@ export function generateMonthlyReport(
         curDate,
         settings.normalHoursLimit || 8,
         settings.hasNoLimit,
-        settings.legalHolidays || []
+        settings.legalHolidays || [],
+        rules
       );
       dayDuration = breakdown.grossDuration;
       dayNightHours = breakdown.nightHours;
@@ -144,6 +148,8 @@ export function generateMonthlyReport(
     if (dayDuration > 0) {
       daysWorked++;
       status = isWeekend ? "Lucrat Weekend" : isHoliday ? "Lucrat Sărbătoare" : "Lucrat";
+      regularNormal += normH;
+      totalOvertime += ovtH;
     } else if (specialDay && !isWeekend && !isHoliday) {
       // Zile speciale marcate de salariat (exclusiv pe zile lucrătoare L-V, fără sărbători)
       if (specialDay.type === 'CO') {
@@ -169,7 +175,9 @@ export function generateMonthlyReport(
         status = "Liber Plătit";
         timeRangeStr = "LIBER PLĂTIT";
         normH = 8;
+        totalLiberPlatitDays++;
       }
+      specialNormalHours += normH;
       hasTicket = false; // Fără tichet de masă în concediu sau recuperare
     } else if (isHoliday) {
       status = holidayName || "Sărbătoare";
@@ -178,12 +186,9 @@ export function generateMonthlyReport(
     }
 
     const dayTotal = normH + ovtH;
-    if (hasTicket) mealTickets++;
+    if (hasTicket) weekdayTickets++;
 
-    totalNormal += normH;
-    totalOvertime += ovtH;
     totalNight += dayNightHours;
-    totalOverall += dayTotal;
 
     days.push({
       date: dateStr,
@@ -203,15 +208,33 @@ export function generateMonthlyReport(
     });
   }
 
+  let totalNormal = regularNormal + specialNormalHours;
+  if (rules.overtimeCalcMode === 'monthly' && !settings.hasNoLimit) {
+    const effectiveMonthlyNorm = Math.max(
+      0,
+      (standardWorkingDaysCount - totalCODays - totalRecuperareDays - totalLiberPlatitDays) * 8
+    );
+    const workedNormal = Math.min(regularNormal, effectiveMonthlyNorm);
+    const monthlyExtra = Math.max(0, regularNormal - effectiveMonthlyNorm);
+    totalNormal = workedNormal + specialNormalHours;
+    totalOvertime += monthlyExtra;
+  }
+
+  const totalOverall = totalNormal + totalOvertime;
+  const mealTickets =
+    rules.mealTicketRule === 'worked_days_capped'
+      ? Math.min(daysWorked, Math.max(0, standardWorkingDaysCount - totalCODays))
+      : weekdayTickets;
+
   return {
     year,
     month,
     monthName: `${MONTH_NAMES_RO[month]} ${year}`,
-    employeeName: settings.userName || "Dorobanțu Nicolae-Florin",
-    employeeId: settings.employeeId || "AFD1270",
-    companyName: settings.companyName || "AVICARVIL FOOD & DISTRIBUTION",
-    department: settings.department || "Întreținere și mentenanță",
-    jobTitle: settings.jobTitle || "Lăcătuș mecanic",
+    employeeName: settings.userName || "-",
+    employeeId: settings.employeeId || "-",
+    companyName: settings.companyName || "-",
+    department: settings.department || "-",
+    jobTitle: settings.jobTitle || "-",
     standardWorkingDays: standardWorkingDaysCount,
     standardHours: standardWorkingDaysCount * 8,
     days,

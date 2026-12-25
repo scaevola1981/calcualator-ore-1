@@ -19,6 +19,7 @@ import { HistoryPage } from "./components/HistoryPage";
 import { SettingsPage } from "./components/SettingsPage";
 import { CalculatorPage } from "./components/CalculatorPage";
 import { Shift2Modal } from "./components/Shift2Modal";
+import { OnboardingModal, type OnboardingResult } from "./components/OnboardingModal";
 import type { WorkSession, AppSettings } from "./types";
 import {
   splitHoursByDay,
@@ -32,6 +33,7 @@ import { getLocalISODate } from './utils/dateUtils';
 import { LEGAL_HOLIDAYS, mergeLegalHolidays } from './utils/holidays';
 import { initializeNotifications, scheduleShiftAlerts, cancelShiftAlerts } from './services/notifications';
 import { SHIFT_PRESETS, createSessionFromPreset } from './utils/shiftPresets';
+import { applyWorkProfile, createCustomShiftSession, resolveWorkRules } from './utils/workProfiles';
 import { Preferences } from '@capacitor/preferences';
 
 const STORAGE_KEYS = {
@@ -80,32 +82,35 @@ const App: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings>({
     normalHoursLimit: 8,
     hasNoLimit: false,
-    hourlyRate: 26.25,
+    hourlyRate: 0,
     currency: "RON",
     salaryMode: "monthly",
-    monthlySalary: 4200,
-    grossSalary: 7180,
-    workingDaysPerMonth: 20,
-    salaryIsGross: false,
+    monthlySalary: 0,
+    grossSalary: 0,
+    workingDaysPerMonth: 21,
+    salaryIsGross: true,
     taxRatePercent: 0,
     overtimeMultiplier: 1,
     theme: 'light',
     legalHolidays: LEGAL_HOLIDAYS,
-    userName: 'Dorobanțu Nicolae-Florin',
-    employeeId: 'AFD1270',
-    companyName: 'AVICARVIL FOOD & DISTRIBUTION',
-    department: 'Întreținere și mentenanță',
-    jobTitle: 'Lăcătuș mecanic',
-    standardAdvance: 1500,
-    mealTicketValue: 22,
-    sporRegieFixed: 71.80,
+    userName: '',
+    employeeId: '',
+    companyName: '',
+    department: '',
+    jobTitle: '',
+    standardAdvance: 0,
+    mealTicketValue: 40,
+    sporRegieFixed: 0,
   });
 
   const [currentTime, setCurrentTime] = useState(new Date());
   const [weekOffset, setWeekOffset] = useState(0);
   const [showStopConfirmation, setShowStopConfirmation] = useState(false);
   const [isShift2ModalOpen, setIsShift2ModalOpen] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'warning' } | null>(null);
+
+  const workRules = useMemo(() => resolveWorkRules(settings), [settings]);
 
   // --- STARTUP LOGIC (P2 & P3) ---
   useEffect(() => {
@@ -114,6 +119,8 @@ const App: React.FC = () => {
         // 1. Load Settings & merge dynamic Romanian legal holidays (2025–2030)
         let loadedSettings: AppSettings = settings;
         const { value: settingsVal } = await Preferences.get({ key: STORAGE_KEYS.SETTINGS });
+        const { value: sessionsVal } = await Preferences.get({ key: STORAGE_KEYS.WORK_SESSIONS });
+
         if (settingsVal) {
           const parsed = JSON.parse(settingsVal);
           loadedSettings = {
@@ -129,6 +136,9 @@ const App: React.FC = () => {
           } else {
             document.documentElement.classList.remove('dark');
           }
+        } else if (!sessionsVal) {
+          // Utilizator nou-nouț (fără setări sau sesiuni salvate) -> deschide Onboarding
+          setShowOnboarding(true);
         }
 
         // 2. Load State
@@ -143,12 +153,11 @@ const App: React.FC = () => {
           const working = JSON.parse(isWorkingVal);
           setIsWorking(working);
           if (working && loadedStart && (loadedSettings.smartAlertsEnabled ?? true)) {
-            scheduleShiftAlerts(loadedSettings.userName || 'Dorobanțu Nicolae-Florin', loadedStart);
+            scheduleShiftAlerts(loadedSettings.userName || 'utilizator', loadedStart);
           }
         }
 
         // 3. Load Sessions (Preserve complete history for reporting & backups)
-        const { value: sessionsVal } = await Preferences.get({ key: STORAGE_KEYS.WORK_SESSIONS });
         if (sessionsVal) {
           const sessions = JSON.parse(sessionsVal).map((s: any) => ({
             id: s.id || `${new Date(s.startTime).getTime()}-${Math.random().toString(36).substring(2, 9)}`,
@@ -517,7 +526,7 @@ const App: React.FC = () => {
                 <header className="pt-4 header-safe-top pb-1 flex justify-between items-center gap-3">
                   <div className="min-w-0">
                     <h1 className="text-xl sm:text-2xl font-bold text-[var(--nm-text)] tracking-tight truncate">
-                      Salut, {settings.userName ? settings.userName.split(' ')[0] : 'Florin'}
+                      {settings.userName ? `Salut, ${settings.userName.split(' ')[0]}` : 'Salut'}
                     </h1>
                     <p className="text-xs font-medium text-[var(--nm-text-muted)] capitalize mt-0.5">
                       {new Date().toLocaleDateString("ro-RO", {
@@ -617,88 +626,188 @@ const App: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Quick Shift Entry */}
+                {/* Quick Shift Entry (Adaptive by Work Profile) */}
                 <div className="nm-card p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-sm font-semibold text-[var(--nm-text)]">
                       Înregistrează tura de azi
                     </h2>
                     <span className="text-[11px] font-medium text-[var(--nm-text-muted)]">
-                      Acces rapid
+                      {workRules.overtimeCalcMode === 'monthly'
+                        ? 'Normă lunară (12/24)'
+                        : workRules.workProfile === 'standard_8h'
+                        ? 'Standard L–V'
+                        : 'Acces rapid'}
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const s1 = SHIFT_PRESETS[0];
-                        const newSession = createSessionFromPreset(s1, new Date());
-                        if (handleManualAddSession(newSession)) {
-                          addNotification("Schimbul 1 (06:30 – 16:30) înregistrat.");
-                        }
-                      }}
-                      className="nm-shift-card p-3.5 flex flex-col justify-between gap-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <Sun size={18} className="text-amber-500" />
-                        <span className="text-[10px] font-medium text-[var(--nm-text-muted)]">8h + 1.5h</span>
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-semibold text-[var(--nm-text)]">
-                          Schimbul 1
-                        </h4>
-                        <p className="text-xs tabular-nums text-[var(--nm-text-muted)] mt-0.5">
-                          06:30 – 16:30
-                        </p>
-                      </div>
-                    </button>
+                  {workRules.overtimeCalcMode === 'monthly' ? (
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const start = workRules.shift12DayStart || '07:00';
+                          const end = workRules.shift12DayEnd || '19:00';
+                          const newSession = createCustomShiftSession(new Date(), start, end);
+                          if (handleManualAddSession(newSession)) {
+                            addNotification(`Tură de zi (${start} – ${end}) înregistrată.`);
+                          }
+                        }}
+                        className="nm-shift-card p-3.5 flex flex-col justify-between gap-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <Sun size={18} className="text-amber-500" />
+                          <span className="text-[10px] font-medium text-[var(--nm-text-muted)]">12h</span>
+                        </div>
+                        <div>
+                          <h4 className="text-sm font-semibold text-[var(--nm-text)]">Tură Zi</h4>
+                          <p className="text-xs tabular-nums text-[var(--nm-text-muted)] mt-0.5">
+                            {workRules.shift12DayStart || '07:00'} – {workRules.shift12DayEnd || '19:00'}
+                          </p>
+                        </div>
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setIsShift2ModalOpen(true)}
-                      className="nm-shift-card p-3.5 flex flex-col justify-between gap-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <Moon size={18} className="text-indigo-500" />
-                        <span className="text-[10px] font-medium text-[var(--nm-text-muted)]">Flexibil</span>
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-semibold text-[var(--nm-text)]">
-                          Schimbul 2
-                        </h4>
-                        <p className="text-xs tabular-nums text-[var(--nm-text-muted)] mt-0.5">
-                          16:30 – plecare
-                        </p>
-                      </div>
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const start = workRules.shift12NightStart || '19:00';
+                          const end = workRules.shift12NightEnd || '07:00';
+                          const newSession = createCustomShiftSession(new Date(), start, end);
+                          if (handleManualAddSession(newSession)) {
+                            addNotification(`Tură de noapte (${start} – ${end}) înregistrată.`);
+                          }
+                        }}
+                        className="nm-shift-card p-3.5 flex flex-col justify-between gap-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <Moon size={18} className="text-indigo-500" />
+                          <span className="text-[10px] font-medium text-[var(--nm-text-muted)]">12h • +1 zi</span>
+                        </div>
+                        <div>
+                          <h4 className="text-sm font-semibold text-[var(--nm-text)]">Tură Noapte</h4>
+                          <p className="text-xs tabular-nums text-[var(--nm-text-muted)] mt-0.5">
+                            {workRules.shift12NightStart || '19:00'} – {workRules.shift12NightEnd || '07:00'}
+                          </p>
+                        </div>
+                      </button>
+                    </div>
+                  ) : workRules.workProfile === 'standard_8h' ? (
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const newSession = createCustomShiftSession(new Date(), '08:00', '16:00');
+                          if (handleManualAddSession(newSession)) {
+                            addNotification("Program (08:00 – 16:00) înregistrat.");
+                          }
+                        }}
+                        className="nm-shift-card p-3.5 flex flex-col justify-between gap-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <Sun size={18} className="text-amber-500" />
+                          <span className="text-[10px] font-medium text-[var(--nm-text-muted)]">8h</span>
+                        </div>
+                        <div>
+                          <h4 className="text-sm font-semibold text-[var(--nm-text)]">Program 08:00</h4>
+                          <p className="text-xs tabular-nums text-[var(--nm-text-muted)] mt-0.5">08:00 – 16:00</p>
+                        </div>
+                      </button>
 
-                  <div className="pt-2 border-t border-[var(--nm-border)] flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleStartShift2Live}
-                      className="nm-btn py-1.5 px-3 rounded-lg text-xs font-medium text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5"
-                    >
-                      <Play size={12} fill="currentColor" />
-                      <span>Pornește Sch. 2 live</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const newSession = createCustomShiftSession(new Date(), '09:00', '17:00');
+                          if (handleManualAddSession(newSession)) {
+                            addNotification("Program (09:00 – 17:00) înregistrat.");
+                          }
+                        }}
+                        className="nm-shift-card p-3.5 flex flex-col justify-between gap-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <Clock size={18} className="text-blue-500" />
+                          <span className="text-[10px] font-medium text-[var(--nm-text-muted)]">8h</span>
+                        </div>
+                        <div>
+                          <h4 className="text-sm font-semibold text-[var(--nm-text)]">Program 09:00</h4>
+                          <p className="text-xs tabular-nums text-[var(--nm-text-muted)] mt-0.5">09:00 – 17:00</p>
+                        </div>
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-2 gap-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const s1 = SHIFT_PRESETS[0];
+                            const newSession = createSessionFromPreset(s1, new Date());
+                            if (handleManualAddSession(newSession)) {
+                              addNotification("Schimbul 1 (06:30 – 16:30) înregistrat.");
+                            }
+                          }}
+                          className="nm-shift-card p-3.5 flex flex-col justify-between gap-2"
+                        >
+                          <div className="flex items-center justify-between">
+                            <Sun size={18} className="text-amber-500" />
+                            <span className="text-[10px] font-medium text-[var(--nm-text-muted)]">8h + 1.5h</span>
+                          </div>
+                          <div>
+                            <h4 className="text-sm font-semibold text-[var(--nm-text)]">
+                              Schimbul 1
+                            </h4>
+                            <p className="text-xs tabular-nums text-[var(--nm-text-muted)] mt-0.5">
+                              06:30 – 16:30
+                            </p>
+                          </div>
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const s1Scurt = SHIFT_PRESETS[1];
-                        const newSession = createSessionFromPreset(s1Scurt, new Date());
-                        if (handleManualAddSession(newSession)) {
-                          addNotification("Schimbul 1 scurt (06:30 – 15:00) înregistrat.");
-                        }
-                      }}
-                      className="nm-btn py-1.5 px-3 rounded-lg text-xs font-medium text-[var(--nm-text-muted)] hover:text-[var(--nm-text)] flex items-center gap-1.5"
-                    >
-                      <Sun size={12} />
-                      <span>Sch. 1 (8h)</span>
-                    </button>
-                  </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsShift2ModalOpen(true)}
+                          className="nm-shift-card p-3.5 flex flex-col justify-between gap-2"
+                        >
+                          <div className="flex items-center justify-between">
+                            <Moon size={18} className="text-indigo-500" />
+                            <span className="text-[10px] font-medium text-[var(--nm-text-muted)]">Flexibil</span>
+                          </div>
+                          <div>
+                            <h4 className="text-sm font-semibold text-[var(--nm-text)]">
+                              Schimbul 2
+                            </h4>
+                            <p className="text-xs tabular-nums text-[var(--nm-text-muted)] mt-0.5">
+                              16:30 – plecare
+                            </p>
+                          </div>
+                        </button>
+                      </div>
+
+                      <div className="pt-2 border-t border-[var(--nm-border)] flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleStartShift2Live}
+                          className="nm-btn py-1.5 px-3 rounded-lg text-xs font-medium text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5"
+                        >
+                          <Play size={12} fill="currentColor" />
+                          <span>Pornește Sch. 2 live</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const s1Scurt = SHIFT_PRESETS[1];
+                            const newSession = createSessionFromPreset(s1Scurt, new Date());
+                            if (handleManualAddSession(newSession)) {
+                              addNotification("Schimbul 1 scurt (06:30 – 15:00) înregistrat.");
+                            }
+                          }}
+                          className="nm-btn py-1.5 px-3 rounded-lg text-xs font-medium text-[var(--nm-text-muted)] hover:text-[var(--nm-text)] flex items-center gap-1.5"
+                        >
+                          <Sun size={12} />
+                          <span>Sch. 1 (8h)</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* ROW 3: Chart Card */}
@@ -814,6 +923,28 @@ const App: React.FC = () => {
             isToday={true}
             onStartLiveTimerFrom1630={handleStartShift2Live}
           />
+
+          {/* ONBOARDING PENTRU UTILIZATORI NOI */}
+          {showOnboarding && (
+            <OnboardingModal
+              onComplete={(data: OnboardingResult) => {
+                setSettings((prev) => ({
+                  ...applyWorkProfile(prev, data.workProfile),
+                  userName: data.userName,
+                  grossSalary: data.grossSalary,
+                  mealTicketValue: data.mealTicketValue,
+                  standardAdvance: data.standardAdvance,
+                  onboardingCompleted: true,
+                }));
+                setShowOnboarding(false);
+                addNotification("Profilul a fost configurat!");
+              }}
+              onSkip={() => {
+                setSettings((prev) => ({ ...prev, onboardingCompleted: true }));
+                setShowOnboarding(false);
+              }}
+            />
+          )}
         </div>
       </div>
     </div>

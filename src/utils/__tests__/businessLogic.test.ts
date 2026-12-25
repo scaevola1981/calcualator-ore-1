@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   calculatePayroll,
+  calculateRomanianPersonalDeduction,
   payslipHoursToRealOvertime,
   realOvertimeToPayslipHours,
 } from '../payrollCalculator';
+import { applyWorkProfile, createCustomShiftSession, resolveWorkRules } from '../workProfiles';
 import {
   LEGAL_HOLIDAYS,
   getHolidayName,
@@ -279,5 +281,115 @@ describe('Session Overlap Guard', () => {
     expect(hasSessionOverlap({ startTime: new Date(2026, 10, 2, 15, 0), endTime: new Date(2026, 10, 2, 20, 0) }, existing)).toBe(true);
     expect(hasSessionOverlap({ startTime: new Date(2026, 10, 2, 16, 30), endTime: new Date(2026, 10, 3, 2, 0) }, existing)).toBe(false);
     expect(hasSessionOverlap({ startTime: new Date(2026, 10, 2, 7, 0), endTime: new Date(2026, 10, 2, 16, 30) }, existing, 's1')).toBe(false);
+  });
+});
+
+describe('Work Profiles — 12/24 Shifts, Personal Deduction & Backward Compatibility', () => {
+  it('defaults legacy settings without workProfile to factory_8h', () => {
+    const resolved = resolveWorkRules({});
+    expect(resolved.workProfile).toBe('factory_8h');
+    expect(resolved.overtimeCalcMode).toBe('daily');
+    expect(resolved.breakMinutes).toBe(30);
+    expect(resolved.deductBreakFromNight).toBe(true);
+    expect(resolved.overtimePayslipRatio).toBe(0.5);
+  });
+
+  it('calculates 12/24 monthly norm (15 shifts = 180h -> 160h normal + 20h overtime, 56h night, 15 tickets)', () => {
+    const settings12 = applyWorkProfile(baseSettings, 'shift_12_24');
+    // 8 day shifts (07:00-19:00) + 7 night shifts (19:00-07:00), including weekends, NO legal holidays
+    const dayDates = [1, 3, 5, 7, 9, 11, 13, 15]; // includes Sun 1, Sat 7, Sun 15
+    const nightDates = [2, 4, 6, 8, 10, 12, 14]; // includes Sun 8, Sat 14
+    const sessions: WorkSession[] = [
+      ...dayDates.map((d, idx) => ({
+        id: `d-${idx}`,
+        ...createCustomShiftSession(new Date(2026, 10, d), '07:00', '19:00'),
+      })),
+      ...nightDates.map((d, idx) => ({
+        id: `n-${idx}`,
+        ...createCustomShiftSession(new Date(2026, 10, d), '19:00', '07:00'),
+      })),
+    ];
+
+    const stats = calculateMonthlyStats(sessions, 2026, 10, settings12);
+    expect(stats.daysWorked).toBe(15);
+    expect(stats.normalHours).toBe(160);
+    expect(stats.overtimeHours).toBe(20);
+    expect(stats.nightHours).toBe(56); // 7 * 8h (no -30m break deducted)
+    expect(stats.ticketDaysCount).toBe(15);
+
+    const report = generateMonthlyReport(sessions, 2026, 10, settings12);
+    expect(report.totals.totalNormal).toBe(160);
+    expect(report.totals.totalOvertime).toBe(20);
+    expect(report.totals.totalNight).toBe(56);
+    expect(report.totals.mealTickets).toBe(15);
+  });
+
+  it('handles 12/24 with a worked legal holiday (30 Nov: 14 regular + 1 holiday -> 160h normal + 20h overtime)', () => {
+    const settings12 = applyWorkProfile(baseSettings, 'shift_12_24');
+    const regularDays = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27]; // 14 * 12h = 168h
+    const sessions: WorkSession[] = [
+      ...regularDays.map((d, idx) => ({
+        id: `r-${idx}`,
+        ...createCustomShiftSession(new Date(2026, 10, d), '07:00', '19:00'),
+      })),
+      {
+        id: 'hol-30',
+        ...createCustomShiftSession(new Date(2026, 10, 30), '07:00', '19:00'), // Sf. Andrei -> 12h holiday overtime
+      },
+    ];
+
+    const stats = calculateMonthlyStats(sessions, 2026, 10, settings12);
+    expect(stats.normalHours).toBe(160);
+    expect(stats.overtimeHours).toBe(20); // 12h holiday + (168 - 160)h monthly excess
+  });
+
+  it('computes 12/24 payroll with 175% overtime, 5% weekend bonus, and Romanian personal deduction', () => {
+    expect(calculateRomanianPersonalDeduction(4050)).toBe(810);
+    expect(calculateRomanianPersonalDeduction(5000)).toBeGreaterThan(0);
+    expect(calculateRomanianPersonalDeduction(7180)).toBe(0);
+    expect(calculateRomanianPersonalDeduction(10103)).toBe(0);
+
+    const resLow = calculatePayroll({
+      grossBaseSalary: 4500,
+      workingDaysInMonth: 20,
+      normalHours: 160,
+      nightHours: 0,
+      overtimeHours: 0,
+      vacationDays: 0,
+      weekendBonusPercent: 5,
+      primaOS: 0,
+      mealTicketsCount: 15,
+      mealTicketValue: 40,
+      advancePayment: 0,
+      overtimePayPercent: 175,
+      nightBonusPercent: 25,
+      personalDeductionEnabled: true,
+    });
+    expect(resLow.weekendBonus).toBe(225);
+    expect(resLow.personalDeduction).toBeGreaterThan(0);
+
+    const resWithOvt = calculatePayroll({
+      grossBaseSalary: 5600,
+      workingDaysInMonth: 20,
+      normalHours: 160,
+      nightHours: 56,
+      overtimeHours: 20,
+      vacationDays: 0,
+      weekendBonusPercent: 5,
+      primaOS: 0,
+      mealTicketsCount: 15,
+      mealTicketValue: 40,
+      advancePayment: 1500,
+      overtimePayPercent: 175,
+      nightBonusPercent: 25,
+      personalDeductionEnabled: true,
+    });
+    // hourlyRate = 5600 / 160 = 35 RON/h
+    expect(resWithOvt.hourlyRate).toBe(35);
+    expect(resWithOvt.normalIncome).toBe(5600);
+    expect(resWithOvt.overtimeIncome).toBe(Math.round(20 * 35 * 1.75)); // 1225
+    expect(resWithOvt.nightBonus).toBe(Math.round(56 * 35 * 0.25)); // 490
+    expect(resWithOvt.weekendBonus).toBe(280);
+    expect(resWithOvt.personalDeduction).toBe(0); // gross > 6050
   });
 });
